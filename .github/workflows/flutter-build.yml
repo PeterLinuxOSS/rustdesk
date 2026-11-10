@@ -490,14 +490,14 @@ jobs:
           python3 ./generate.py -f ../../rustdesk/ -o . -e ../../rustdesk/rustdesk.exe
           popd
           mkdir -p ./TestOutput
-          mv ./target/release/rustdesk-portable-packer.exe ./TestOutput/rustdesk-paste-text-test-${{ matrix.job.arch }}.exe
+          mv ./target/release/rustdesk-portable-packer.exe ./TestOutput/rustdesk-mcp-tools-test-${{ matrix.job.arch }}.exe
 
       - name: Upload the test self-extracted executable
         if: env.UPLOAD_ARTIFACT != 'true'
         continue-on-error: true
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: rustdesk-paste-text-test-exe-${{ matrix.job.arch }}
+          name: rustdesk-mcp-tools-test-exe-${{ matrix.job.arch }}
           path: ./TestOutput/*.exe
 
       - name: Sign rustdesk files
@@ -571,6 +571,7 @@ jobs:
           # Keep the action's default x86 MSBuild for the existing x64 MSI job.
           msbuild-architecture: ${{ matrix.job.arch == 'aarch64' && 'arm64' || 'x86' }}
 
+<<<<<<< HEAD
       - name: Build MSI custom actions
         if: env.UPLOAD_ARTIFACT == 'true'
         working-directory: res/msi
@@ -585,6 +586,28 @@ jobs:
           BASE_URL: ${{ env.SIGN_BASE_URL }}
           SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
         run: python res/job.py sign_files "./res/msi/CustomActions/$env:MSI_PLATFORM/Release" .dll
+=======
+      - name: Build a test msi
+        if: env.UPLOAD_ARTIFACT != 'true'
+        continue-on-error: true
+        run: |
+          pushd ./res/msi
+          python preprocess.py --arp -d ../../rustdesk
+          nuget restore msi.sln
+          $msiPlatform = if ('${{ matrix.job.arch }}' -eq 'aarch64') { 'ARM64' } else { 'x64' }
+          msbuild msi.sln -p:Configuration=Release -p:Platform=$msiPlatform /p:TargetVersion=Windows10
+          $msi = Get-ChildItem ./Package/bin/*/Release/en-us/Package.msi | Select-Object -First 1
+          New-Item -ItemType Directory -Force ../../TestOutput | Out-Null
+          mv $msi.FullName ../../TestOutput/rustdesk-mcp-tools-test-${{ matrix.job.arch }}.msi
+
+      - name: Upload the test msi
+        if: env.UPLOAD_ARTIFACT != 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rustdesk-mcp-tools-test-msi-${{ matrix.job.arch }}
+          path: ./TestOutput/*.msi
+>>>>>>> 925c2ee46 (ci: also keep a test msi as a run artifact (not for merge))
 
       - name: Build msi
         # Both packages must embed the same signed DLL. Rebuilding the project reference would replace it.
