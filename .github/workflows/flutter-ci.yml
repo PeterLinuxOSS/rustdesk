@@ -27,6 +27,8 @@ jobs:
   run-ci:
     # Draft pull requests get the lighter CI workflow only; this runs once they are ready for review.
     if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    permissions:
+      contents: write
     uses: ./.github/workflows/flutter-build.yml
     with:
       upload-artifact: false
