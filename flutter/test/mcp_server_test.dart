@@ -92,8 +92,14 @@ class _FakeBackend implements McpBackend {
     if (sessionId == 'shot-timeout') {
       throw McpToolException('Timed out waiting for the screenshot.');
     }
+    // Successive captures; the last one repeats.
+    if (screens.isNotEmpty) {
+      return McpImage(screens.length > 1 ? screens.removeAt(0) : screens.single);
+    }
     return McpImage(screenshotBytes ?? png1920x1080);
   }
+
+  final screens = <List<int>>[];
 
   @override
   Future<void> mouse(String sessionId, String action, int x, int y,
@@ -241,6 +247,7 @@ void main() {
         'disconnect',
         'run_command',
         'get_command_output',
+        'wait_for',
       });
       for (final t in r['result']['tools']) {
         expect(t['inputSchema']['type'], 'object');
@@ -748,6 +755,63 @@ void main() {
       await _rpc(dispatcher,
           _call('get_command_output', {'job_id': 'j1', 'stop': true}));
       expect(backend.calls, ['output j1 5000 false', 'output j1 0 true']);
+    });
+  });
+
+  group('wait_for', () {
+    Future<List<int>> screen(ui.Color color, {bool dot = false}) async {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawColor(color, ui.BlendMode.src);
+      if (dot) {
+        canvas.drawRect(const ui.Rect.fromLTWH(0, 0, 4, 4),
+            ui.Paint()..color = const ui.Color(0xffffffff));
+      }
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(32, 18);
+      picture.dispose();
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
+      image.dispose();
+      return bytes!.buffer.asUint8List();
+    }
+
+    const red = ui.Color(0xffff0000);
+
+    test('a change since the last screenshot counts, then it waits to settle',
+        () async {
+      backend.screens.addAll([
+        await screen(red),
+        await screen(const ui.Color(0xff0000ff)),
+      ]);
+      await _rpc(dispatcher, _call('screenshot', {'session_id': 's'}));
+      final r = await _rpc(dispatcher,
+          _call('wait_for', {'session_id': 's', 'timeout_ms': 5000}));
+      final result = r['result'];
+      expect(result['structuredContent']['changed'], true);
+      expect(result['structuredContent']['stable'], true);
+      expect(result['content'][0]['type'], 'image');
+      expect(backend.calls, List.filled(3, 'screenshot s 0'));
+    });
+
+    test('changes outside the region are ignored', () async {
+      backend.screens
+          .addAll([await screen(red), await screen(red, dot: true)]);
+      final r = await _rpc(
+          dispatcher,
+          _call('wait_for', {
+            'session_id': 's',
+            'until': 'stable',
+            'region': {'x': 16, 'y': 8, 'width': 16, 'height': 10},
+          }));
+      expect(r['result']['structuredContent']['changed'], false);
+      expect(r['result']['structuredContent']['stable'], true);
+      final bad = await _rpc(
+          dispatcher,
+          _call('wait_for', {
+            'session_id': 's',
+            'region': {'x': 0, 'y': 0, 'width': 0, 'height': 1},
+          }));
+      expect(bad['result']['isError'], true);
     });
   });
 

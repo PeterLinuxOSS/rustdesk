@@ -256,8 +256,21 @@ class McpDispatcher {
   final McpBackend backend;
   late final Map<String, _Tool> _tools;
 
+  /// The last screenshot returned for the most recently captured session
+  /// displays, which `wait_for` compares with.
+  final Map<String, List<int>> _lastScreen = {};
+
   McpDispatcher(this.backend) {
     _tools = {for (final t in _buildTools()) t.name: t};
+  }
+
+  Future<McpImage> _capture(String sessionId, int display) async {
+    final image = await backend.screenshot(sessionId, display: display);
+    final key = '$sessionId/$display';
+    _lastScreen.remove(key);
+    if (_lastScreen.length >= 8) _lastScreen.remove(_lastScreen.keys.first);
+    _lastScreen[key] = image.pngBytes;
+    return image;
   }
 
   List<_Tool> _buildTools() {
@@ -286,7 +299,7 @@ class McpDispatcher {
       if (delay != null) {
         await Future.delayed(Duration(milliseconds: delay.clamp(0, 5000)));
         try {
-          final image = await backend.screenshot(sid(a), display: display);
+          final image = await _capture(sid(a), display);
           (result['content'] as List).addAll(_imageContent(image, display));
         } on McpToolException catch (e) {
           (result['content'] as List).add({
@@ -485,7 +498,7 @@ class McpDispatcher {
                 '`scale` must be greater than 0 and at most 1.');
           }
           final display = _optionalInt(a, 'display');
-          final original = await backend.screenshot(sid(a), display: display);
+          final original = await _capture(sid(a), display);
           final remoteSize = pngSize(original.pngBytes);
           final McpImage image;
           try {
@@ -920,7 +933,132 @@ class McpDispatcher {
         },
         outputSchema: _commandSchema,
       ),
+      _Tool(
+        'wait_for',
+        'Wait until the remote screen changes, or until it stops changing, '
+            'and return a screenshot. Use it instead of guessing a '
+            '`screenshot_after_ms` delay, e.g. while a window opens or a '
+            'program installs. `until` `change` (default) compares with the '
+            'last screenshot you received of this display, so a change that '
+            'already happened since then counts, and then waits for the '
+            'screen to settle. Without an earlier screenshot it compares with '
+            'its first capture. `stable` waits until two captures in a row '
+            'match. `region` limits the comparison to part of the display. '
+            'Small changes such as a blinking caret are ignored. Returns at '
+            '`timeout_ms` at the latest with the newest screenshot; `changed` '
+            'and `stable` tell what happened. Allowed in either mode.',
+        {
+          'session_id': _sessionIdProp,
+          'display': {
+            'type': 'integer',
+            'description':
+                'Choose an index in the session\'s screenshot_displays. Default 0.',
+          },
+          'until': {
+            'type': 'string',
+            'enum': kMcpWaitConditions.toList(),
+            'description': 'Default `change`.',
+          },
+          'region': {
+            'type': 'object',
+            'properties': {
+              'x': _xProp,
+              'y': _yProp,
+              'width': {'type': 'integer'},
+              'height': {'type': 'integer'},
+            },
+            'required': ['x', 'y', 'width', 'height'],
+            'description': 'Part of the display to watch, in remote screen '
+                'pixels. Default the whole display.',
+          },
+          'timeout_ms': {
+            'type': 'integer',
+            'description': 'Longest wait, 0 to 20000. Default 10000.',
+          },
+        },
+        ['session_id'],
+        _readOnly,
+        _waitFor,
+        outputSchema: {
+          'type': 'object',
+          'properties': {
+            'display': {'type': 'integer'},
+            'changed': {'type': 'boolean'},
+            'stable': {'type': 'boolean'},
+            'elapsed_ms': {'type': 'integer'},
+          },
+          'required': ['display', 'changed', 'stable', 'elapsed_ms'],
+        },
+      ),
     ];
+  }
+
+  Future<Map<String, dynamic>> _waitFor(Map<String, dynamic> a) async {
+    final sessionId = _requireString(a, 'session_id');
+    final display = _optionalInt(a, 'display');
+    final until = a['until'] ?? 'change';
+    if (!kMcpWaitConditions.contains(until)) {
+      throw McpToolException('Unknown until: $until');
+    }
+    final region = _region(a);
+    final timeout = a['timeout_ms'] == null
+        ? 10000
+        : _requireInt(a, 'timeout_ms').clamp(0, 20000);
+    final started = DateTime.now();
+    final deadline = started.add(Duration(milliseconds: timeout));
+    Future<McpThumbnail> thumbnail(List<int> png) async {
+      try {
+        return await mcpThumbnail(png);
+      } catch (_) {
+        throw McpToolException('Could not compare screenshots.');
+      }
+    }
+
+    final last = until == 'change' ? _lastScreen['$sessionId/$display'] : null;
+    var image = await _capture(sessionId, display);
+    var current = await thumbnail(image.pngBytes);
+    final reference = last == null ? current : await thumbnail(last);
+    var changed = mcpScreenChanged(reference, current, region: region);
+    var stable = false;
+    while (true) {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) break;
+      await Future.delayed(
+          left < kMcpWaitInterval ? left : kMcpWaitInterval);
+      image = await _capture(sessionId, display);
+      final next = await thumbnail(image.pngBytes);
+      final moved = mcpScreenChanged(current, next, region: region);
+      current = next;
+      if (until == 'change' && !changed) {
+        changed = mcpScreenChanged(reference, current, region: region);
+      } else if (moved) {
+        changed = true;
+      } else {
+        stable = true;
+        break;
+      }
+    }
+    return {
+      'content': [
+        ..._imageContent(image, display),
+        {
+          'type': 'text',
+          'text': stable
+              ? (changed
+                  ? 'The screen changed and then stopped changing.'
+                  : 'The screen did not change.')
+              : (changed
+                  ? 'The screen was still changing at the timeout.'
+                  : 'The screen did not change before the timeout.'),
+        },
+      ],
+      'structuredContent': {
+        'display': display,
+        'changed': changed,
+        'stable': stable,
+        'elapsed_ms': DateTime.now().difference(started).inMilliseconds,
+      },
+    };
   }
 
   List<Map<String, dynamic>> _imageContent(McpImage image, int display,
@@ -1100,6 +1238,29 @@ final Set<String> kMcpKeyModifiers = {
 };
 
 const int kMcpMaxTypeChars = 1000;
+
+const Set<String> kMcpWaitConditions = {'change', 'stable'};
+
+const Duration kMcpWaitInterval = Duration(milliseconds: 500);
+
+McpRegion? _region(Map<String, dynamic> a) {
+  final r = a['region'];
+  if (r == null) return null;
+  if (r is! Map<String, dynamic>) {
+    throw McpToolException(
+        '`region` must be an object with x, y, width and height.');
+  }
+  final region = (
+    x: _requireInt(r, 'x'),
+    y: _requireInt(r, 'y'),
+    width: _requireInt(r, 'width'),
+    height: _requireInt(r, 'height'),
+  );
+  if (region.width < 1 || region.height < 1) {
+    throw McpToolException('`region` needs a positive width and height.');
+  }
+  return region;
+}
 
 const Set<String> kMcpModifierKeys = {
   'VK_SHIFT',
