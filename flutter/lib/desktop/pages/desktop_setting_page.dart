@@ -747,8 +747,15 @@ class _GeneralState extends State<_General> {
           },
         ),
       ),
-      if (mainGetLocalBoolOptionSync(kOptionEnableMcpServer))
+      if (mainGetLocalBoolOptionSync(kOptionEnableMcpServer)) ...[
+        _OptionCheckBox(
+          context,
+          'Automatically approve commands from MCP clients',
+          kOptionMcpAutoApproveCommand,
+          isServer: false,
+        ),
         const _McpConnectionInfo(),
+      ],
     ]);
   }
 
