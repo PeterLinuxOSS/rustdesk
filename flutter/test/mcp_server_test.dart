@@ -94,7 +94,8 @@ class _FakeBackend implements McpBackend {
     }
     // Successive captures; the last one repeats.
     if (screens.isNotEmpty) {
-      return McpImage(screens.length > 1 ? screens.removeAt(0) : screens.single);
+      return McpImage(
+          screens.length > 1 ? screens.removeAt(0) : screens.single);
     }
     return McpImage(screenshotBytes ?? png1920x1080);
   }

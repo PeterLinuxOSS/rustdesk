@@ -915,7 +915,8 @@ class RustDeskMcpBackend implements McpBackend {
       if (_jobs.length < 20) break;
       if (_jobs[id]!.finished) _jobs.remove(id);
     }
-    final job = McpCommandJob('j${++_jobCount}', s['peer_id'] as String, command,
+    final job = McpCommandJob(
+        'j${++_jobCount}', s['peer_id'] as String, command,
         windows: platform == kPeerPlatformWindows);
     _jobs[job.id] = job;
     () async {
