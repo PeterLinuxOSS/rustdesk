@@ -34,12 +34,15 @@ const String _kPosix = r""" __n={N}; printf 'RDMCP_%s_B\n' "$__n"; """
 String mcpWrapCommand(String command, String nonce, {required bool windows}) {
   if (windows) {
     final script = base64Encode(utf8.encode(command));
-    return '${_kPowerShell.replaceFirst('{N}', nonce).replaceFirst('{S}', script)}\r';
+    final line =
+        _kPowerShell.replaceFirst('{N}', nonce).replaceFirst('{S}', script);
+    return '$line\r';
   }
   final quoted = command
       .replaceAll(RegExp(r'\r\n?'), '\n')
       .replaceAll("'", r"'\''");
-  return '${_kPosix.replaceFirst('{N}', nonce).replaceFirst('{C}', quoted)}\r';
+  final line = _kPosix.replaceFirst('{N}', nonce).replaceFirst('{C}', quoted);
+  return '$line\r';
 }
 
 // The last alternative is a two-character sequence. It leaves out the

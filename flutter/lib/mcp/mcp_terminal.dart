@@ -64,7 +64,8 @@ class McpCommandJob {
     });
     _events = bind.sessionStart(sessionId: terminal, id: peerId).listen(
         _onEvent,
-        onError: (e) => _finish('failed', 'The terminal connection failed: $e'),
+        onError: (e) =>
+            _finish('failed', 'The terminal connection failed: $e'),
         onDone: () => _finish('failed', 'The terminal connection closed.'));
   }
 
@@ -121,8 +122,10 @@ class McpCommandJob {
                     'the login of the remote session, which is not possible '
                     'when that session was accepted on the remote side.');
           case 'error':
-            _finish('failed',
-                'The terminal connection failed: ${status?.message ?? 'unknown error'}.');
+            _finish(
+                'failed',
+                'The terminal connection failed: '
+                    '${status?.message ?? 'unknown error'}.');
           case 'waiting_for_remote_accept':
             this.message = 'Waiting for the person at the remote computer to '
                 'accept the terminal connection.';
@@ -136,7 +139,8 @@ class McpCommandJob {
                 terminalId: _kTerminalId,
                 rows: 50,
                 cols: 250)
-            .catchError((e) => _finish('failed', 'Could not open a terminal: $e'));
+            .catchError(
+                (e) => _finish('failed', 'Could not open a terminal: $e'));
       case 'terminal_response':
         if (evt['terminal_id'] != _kTerminalId) return;
         _onTerminal(evt);
