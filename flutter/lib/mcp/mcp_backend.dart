@@ -13,6 +13,7 @@ import 'package:uuid/uuid.dart';
 import 'mcp_dispatcher.dart';
 import 'mcp_display.dart';
 import 'mcp_input.dart';
+import 'mcp_terminal.dart';
 import 'mcp_utils.dart';
 
 const Duration _kSessionWaitTimeout = Duration(seconds: 20);
@@ -37,7 +38,10 @@ class RustDeskMcpBackend implements McpBackend {
   /// True grants initial control too; false denies, null means approval expired.
   final Future<bool?> Function(String peerId) approveConnect;
 
-  RustDeskMcpBackend({required this.approveConnect});
+  /// Asks the user to run a command; null means the approval expired.
+  final Future<bool?> Function(String peerId, String command)? approveCommand;
+
+  RustDeskMcpBackend({required this.approveConnect, this.approveCommand});
 
   bool _stopped = false;
 
@@ -258,6 +262,9 @@ class RustDeskMcpBackend implements McpBackend {
 
   Future<void> stop() async {
     _stopped = true;
+    for (final job in _jobs.values) {
+      job.stop();
+    }
     final cancelled = _controlRequests.values.map((r) => r.id).toList();
     _controlRequests.clear();
     // Start every release before awaiting so all session queues are cancelled.
@@ -886,5 +893,64 @@ class RustDeskMcpBackend implements McpBackend {
     if (result != true) {
       throw McpToolException('Control changed or the session was closed.');
     }
+  }
+
+  final Map<String, McpCommandJob> _jobs = {};
+  int _jobCount = 0;
+
+  @override
+  Future<Map<String, dynamic>> runCommand(String sessionId, String command,
+      {int timeoutMs = 0}) async {
+    final deadline = DateTime.now().add(Duration(
+        milliseconds: timeoutMs.clamp(0, _kCallBudget.inMilliseconds)));
+    final s = await _writable(sessionId);
+    final input = _inputFor(sessionId);
+    if (input == null) throw McpToolException(mcpHumanControlMessage);
+    _checkGrant(sessionId, input);
+    final platform = await bind.sessionGetPlatform(
+        sessionId: UuidValue(sessionId), isRemote: true);
+    // Forget the oldest finished jobs, so the map does not grow for the
+    // lifetime of the server.
+    for (final id in _jobs.keys.toList()) {
+      if (_jobs.length < 20) break;
+      if (_jobs[id]!.finished) _jobs.remove(id);
+    }
+    final job = McpCommandJob('j${++_jobCount}', s['peer_id'] as String, command,
+        windows: platform == kPeerPlatformWindows);
+    _jobs[job.id] = job;
+    () async {
+      try {
+        if (!mainGetLocalBoolOptionSync(kOptionMcpAutoApproveCommand)) {
+          final ask = approveCommand;
+          final allowed = ask == null ? false : await ask(job.peerId, command);
+          if (allowed == null) {
+            throw McpToolException('Command approval timed out.');
+          }
+          if (!allowed) throw McpToolException('The user denied the command.');
+        }
+        _checkGrant(sessionId, input);
+        job.start(sessionId, input.grantId);
+      } on McpToolException catch (e) {
+        job.fail(e.message);
+      } catch (e) {
+        job.fail('$e');
+      }
+    }();
+    await job.wait(deadline);
+    return job.snapshot();
+  }
+
+  @override
+  Future<Map<String, dynamic>> commandOutput(String jobId,
+      {int waitMs = 0, bool stop = false}) async {
+    final job = _jobs[jobId];
+    if (job == null) throw McpToolException('Unknown job_id: $jobId');
+    if (stop) {
+      await job.stop();
+    } else {
+      await job.wait(DateTime.now().add(Duration(
+          milliseconds: waitMs.clamp(0, _kCallBudget.inMilliseconds))));
+    }
+    return job.snapshot();
   }
 }

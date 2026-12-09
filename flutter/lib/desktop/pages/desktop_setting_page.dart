@@ -753,6 +753,12 @@ class _GeneralState extends State<_General> {
           kOptionMcpAutoApproveControl,
           isServer: false,
         ),
+        _OptionCheckBox(
+          context,
+          'Automatically approve commands from MCP clients',
+          kOptionMcpAutoApproveCommand,
+          isServer: false,
+        ),
         _McpConnectionInfo(() {
           if (mounted) setState(() {});
         }),

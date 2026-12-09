@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter_hbb/mcp/mcp_command.dart';
 import 'package:flutter_hbb/mcp/mcp_utils.dart';
 import 'package:flutter_hbb/mcp/mcp_dispatcher.dart';
 import 'package:flutter_hbb/mcp/mcp_http_server.dart';
@@ -136,6 +137,20 @@ class _FakeBackend implements McpBackend {
   @override
   Future<void> disconnect(String sessionId) async =>
       calls.add('disconnect $sessionId');
+
+  @override
+  Future<Map<String, dynamic>> runCommand(String sessionId, String command,
+      {int timeoutMs = 0}) async {
+    calls.add('run $sessionId $command $timeoutMs');
+    return {'job_id': 'j1', 'state': 'running', 'output': 'partial'};
+  }
+
+  @override
+  Future<Map<String, dynamic>> commandOutput(String jobId,
+      {int waitMs = 0, bool stop = false}) async {
+    calls.add('output $jobId $waitMs $stop');
+    return {'job_id': jobId, 'state': 'done', 'exit_code': 0, 'output': 'x'};
+  }
 }
 
 Future<Map<String, dynamic>> _rpc(
@@ -224,6 +239,8 @@ void main() {
         'press_key',
         'remote_action',
         'disconnect',
+        'run_command',
+        'get_command_output',
       });
       for (final t in r['result']['tools']) {
         expect(t['inputSchema']['type'], 'object');
@@ -701,6 +718,72 @@ void main() {
       expect(r['result']['isError'], true);
       final u = await _rpc(dispatcher, _call('rm_rf', {}));
       expect(u['error']['code'], -32602);
+    });
+
+    test('run_command validates the command and returns the job', () async {
+      for (final command in [null, '', 7, 'x' * (kMcpMaxCommandChars + 1)]) {
+        final r = await _rpc(dispatcher,
+            _call('run_command', {'session_id': 's', 'command': command}));
+        expect(r['result']['isError'], true);
+      }
+      expect(backend.calls, isEmpty);
+      final r = await _rpc(dispatcher,
+          _call('run_command', {'session_id': 's', 'command': 'Get-Date'}));
+      expect(r['result']['structuredContent'],
+          {'job_id': 'j1', 'state': 'running', 'output': 'partial'});
+      await _rpc(
+          dispatcher,
+          _call('run_command',
+              {'session_id': 's', 'command': 'ls', 'timeout_ms': 90000}));
+      expect(backend.calls, ['run s Get-Date 20000', 'run s ls 20000']);
+    });
+
+    test('get_command_output passes the wait and stop', () async {
+      final bad = await _rpc(dispatcher,
+          _call('get_command_output', {'job_id': 'j1', 'stop': 'yes'}));
+      expect(bad['result']['isError'], true);
+      final r = await _rpc(dispatcher,
+          _call('get_command_output', {'job_id': 'j1', 'wait_ms': 5000}));
+      expect(r['result']['structuredContent']['exit_code'], 0);
+      await _rpc(dispatcher,
+          _call('get_command_output', {'job_id': 'j1', 'stop': true}));
+      expect(backend.calls, ['output j1 5000 false', 'output j1 0 true']);
+    });
+  });
+
+  group('command output', () {
+    const nonce = 'abcd1234';
+
+    test('the echoed input never contains the markers', () {
+      for (final windows in [true, false]) {
+        final input = mcpWrapCommand("echo 'a'\nexit", nonce, windows: windows);
+        expect(input, isNot(contains('RDMCP_${nonce}_')));
+        expect(input, endsWith('\r'));
+        expect('\r'.allMatches(input), hasLength(1));
+      }
+    });
+
+    test('takes the output between the markers from a split stream', () {
+      const stream = '\x1b[HPS> \x1b[93m\$__n\x1b[m="RDMCP_\${__n}_B"\r\n'
+          'RDMCP_${nonce}_B\r\nline one\r\n\x1b[31mred\x1b[m\x1b[3Cgap\r\n'
+          '10%\r20%\r\n\x1b]0;title\x07RDMCP_${nonce}_E3_\r\nPS> ';
+      for (var i = 0; i <= stream.length; i++) {
+        final output = McpCommandOutput(nonce)
+          ..add(stream.substring(0, i))
+          ..add(stream.substring(i));
+        expect(output.exitCode, 3, reason: 'split at $i');
+        expect(output.take().text, 'line one\nred   gap\n20%',
+            reason: 'split at $i');
+      }
+    });
+
+    test('holds back a partial end marker until it completes', () {
+      final output = McpCommandOutput(nonce)
+        ..add('RDMCP_${nonce}_B\r\nabc\r\nRDMCP_abcd');
+      expect(output.take().text, 'abc\n');
+      output.add('1234_E0_\r\n');
+      expect(output.exitCode, 0);
+      expect(output.take().text, '');
     });
   });
 

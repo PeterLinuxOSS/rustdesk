@@ -109,6 +109,7 @@ const String kOptionMcpServerToken = "mcp-server-token";
 // new connections without an explicit opt-in. Both allow-* options default off.
 const String kOptionMcpAutoApproveControl = "allow-mcp-auto-approve";
 const String kOptionMcpAutoApproveConnect = "allow-mcp-auto-approve-connect";
+const String kOptionMcpAutoApproveCommand = "allow-mcp-auto-approve-command";
 const String kOptionWhitelist = "whitelist";
 const String kOptionIdWhitelist = "id-whitelist";
 const String kOptionEnableAbr = "enable-abr";

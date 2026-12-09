@@ -86,7 +86,8 @@ class McpServerManager {
     }
     if (running && _server?.port == currentPort) return;
     await _stop();
-    final backend = RustDeskMcpBackend(approveConnect: _askUser);
+    final backend = RustDeskMcpBackend(
+        approveConnect: _askUser, approveCommand: _askCommand);
     final server =
         McpHttpServer(McpDispatcher(backend), token ?? await _token());
     await server.start(port: currentPort);
@@ -146,5 +147,53 @@ class McpServerManager {
       return null;
     });
     return allowed;
+  }
+
+  Future<bool?> _askCommand(String peerId, String command) async {
+    final context = globalKey.currentContext;
+    if (context == null) return false;
+    if (await windowManager.isMinimized()) await windowManager.restore();
+    await windowManager.show();
+    await windowManager.focus();
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final route = DialogRoute<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: Text(translate('MCP command request')),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(translate(
+                    'An MCP client wants to run this command on {} and read its output. Allow?')
+                .replaceAll('{}', peerId)),
+            const SizedBox(height: 12),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 240, maxWidth: 560),
+              child: SingleChildScrollView(
+                child: SelectableText(command,
+                    style: const TextStyle(fontFamily: 'monospace')),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(translate('Cancel'))),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(translate('OK'))),
+        ],
+      ),
+    );
+    return navigator
+        .push(route)
+        .then<bool?>((allowed) => allowed ?? false)
+        .timeout(const Duration(seconds: 60), onTimeout: () {
+      if (route.isActive) navigator.removeRoute(route);
+      return null;
+    });
   }
 }

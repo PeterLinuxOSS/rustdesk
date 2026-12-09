@@ -846,5 +846,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Automatically approve new connections and initial agent control", "自动批准新连接并授予智能体初始控制权"),
         ("Automatically approve agent takeover of existing sessions", "自动批准智能体接管现有会话"),
         ("An MCP client wants to connect to {} and take initial control. Your input is blocked until you take over. Allow?", "MCP 客户端想要连接到 {} 并获得初始控制权。在您接管前，您的输入将被阻止。是否允许？"),
+        ("MCP command request", ""),
+        ("An MCP client wants to run this command on {} and read its output. Allow?", ""),
+        ("Automatically approve commands from MCP clients", ""),
     ].iter().cloned().collect();
 }
