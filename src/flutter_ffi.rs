@@ -913,6 +913,21 @@ pub fn session_add_mcp_terminal(
     SyncReturn("Not supported".into())
 }
 
+pub fn session_add_mcp_file_transfer(
+    session_id: SessionID,
+    grant_id: String,
+    transfer_session_id: SessionID,
+) -> SyncReturn<String> {
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    return SyncReturn(crate::flutter_mcp::add_file_transfer_session(
+        session_id,
+        &grant_id,
+        transfer_session_id,
+    ));
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    SyncReturn("Not supported".into())
+}
+
 // chat_client_mode
 pub fn session_send_chat(session_id: SessionID, text: String) {
     if let Some(session) = sessions::get_session_by_session_id(&session_id) {

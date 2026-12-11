@@ -165,6 +165,25 @@ class _FakeBackend implements McpBackend {
     calls.add('output $jobId $waitMs $stop');
     return {'job_id': jobId, 'state': 'done', 'exit_code': 0, 'output': 'x'};
   }
+
+  @override
+  Future<Map<String, dynamic>> transferFile(String sessionId,
+      {required bool upload,
+      required String localPath,
+      required String remotePath,
+      bool overwrite = false,
+      int timeoutMs = 0}) async {
+    calls.add('transfer $sessionId ${upload ? 'up' : 'down'} $localPath '
+        '$remotePath $overwrite $timeoutMs');
+    return {'transfer_id': 't1', 'state': 'running', 'bytes': 10};
+  }
+
+  @override
+  Future<Map<String, dynamic>> transferStatus(String transferId,
+      {int waitMs = 0, bool stop = false}) async {
+    calls.add('transfer_status $transferId $waitMs $stop');
+    return {'transfer_id': transferId, 'state': 'done', 'bytes': 20};
+  }
 }
 
 Future<Map<String, dynamic>> _rpc(
@@ -259,6 +278,9 @@ void main() {
         'list_windows',
         'read_window',
         'act_element',
+        'upload_file',
+        'download_file',
+        'get_transfer',
       });
       for (final t in r['result']['tools']) {
         expect(t['inputSchema']['type'], 'object');
@@ -801,6 +823,44 @@ void main() {
       expect(r['result']['structuredContent'], {'ok': true, 'finished': true});
       expect(backend.calls.first,
           'ui s # MCP: set_value control 42.-3.7 in window 5 (UI Automation) 20000');
+    });
+
+    test('file transfer tools pass their arguments', () async {
+      for (final args in [
+        {'local_path': 'C:/a'},
+        {'remote_path': 'C:/a'},
+        {'local_path': 'C:/a', 'remote_path': 'D:/b', 'overwrite': 'yes'},
+      ]) {
+        final r = await _rpc(
+            dispatcher, _call('upload_file', {'session_id': 's', ...args}));
+        expect(r['result']['isError'], true, reason: '$args');
+      }
+      expect(backend.calls, isEmpty);
+      final up = await _rpc(
+          dispatcher,
+          _call('upload_file', {
+            'session_id': 's',
+            'local_path': 'C:/a.txt',
+            'remote_path': 'D:/b.txt',
+          }));
+      expect(up['result']['structuredContent']['transfer_id'], 't1');
+      await _rpc(
+          dispatcher,
+          _call('download_file', {
+            'session_id': 's',
+            'local_path': '/tmp/x',
+            'remote_path': '/home/x',
+            'overwrite': true,
+            'timeout_ms': 500,
+          }));
+      final st = await _rpc(dispatcher,
+          _call('get_transfer', {'transfer_id': 't1', 'wait_ms': 99999}));
+      expect(st['result']['structuredContent']['state'], 'done');
+      expect(backend.calls, [
+        'transfer s up C:/a.txt D:/b.txt false 20000',
+        'transfer s down /tmp/x /home/x true 500',
+        'transfer_status t1 20000 false',
+      ]);
     });
 
     test('get_command_output passes the wait and stop', () async {

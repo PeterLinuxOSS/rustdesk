@@ -853,5 +853,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("MCP command request", ""),
         ("An MCP client wants to run this command on {} and read its output. Allow?", ""),
         ("Automatically approve commands from MCP clients", ""),
+        ("MCP file transfer request", ""),
+        ("An MCP client wants to copy files between this computer and {}. Allow?", ""),
+        ("Automatically approve file transfers from MCP clients", ""),
     ].iter().cloned().collect();
 }

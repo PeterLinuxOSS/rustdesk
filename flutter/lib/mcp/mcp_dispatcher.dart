@@ -96,6 +96,22 @@ abstract class McpBackend {
   /// up to [waitMs] for it to end. [stop] ends the job first.
   Future<Map<String, dynamic>> commandOutput(String jobId,
       {int waitMs = 0, bool stop = false});
+
+  /// Copies [localPath] on this computer to [remotePath] on the peer of
+  /// [sessionId] with [upload], or the other way round, once the user
+  /// approves it. Waits up to [timeoutMs] and returns the transfer's state;
+  /// [transferStatus] reads one that is still running.
+  Future<Map<String, dynamic>> transferFile(String sessionId,
+      {required bool upload,
+      required String localPath,
+      required String remotePath,
+      bool overwrite = false,
+      int timeoutMs = 0});
+
+  /// Returns a transfer's state, waiting up to [waitMs] for it to end.
+  /// [stop] cancels it first.
+  Future<Map<String, dynamic>> transferStatus(String transferId,
+      {int waitMs = 0, bool stop = false});
 }
 
 class _Tool {
@@ -128,6 +144,49 @@ class _Tool {
 const _readOnly = {'readOnlyHint': true};
 const _safeWrite = {'readOnlyHint': false, 'destructiveHint': false};
 const _input = {'readOnlyHint': false, 'destructiveHint': true};
+
+const _kTransferNote = 'Needs agent control. The user approves each '
+    'transfer unless automatic approval of file transfers is enabled. The '
+    'remote side must allow file transfer, and no RustDesk file transfer '
+    'window to that peer may be open. Waits up to `timeout_ms`; if the '
+    'transfer is still running then, or still waiting for approval, call '
+    'get_transfer with the returned `transfer_id`.';
+
+const _transferSchema = {
+  'type': 'object',
+  'properties': {
+    'transfer_id': {'type': 'string'},
+    'state': {
+      'type': 'string',
+      'enum': [
+        'waiting_for_approval',
+        'connecting',
+        'running',
+        'done',
+        'failed',
+        'stopped',
+      ],
+    },
+    'direction': {
+      'type': 'string',
+      'enum': ['upload', 'download'],
+    },
+    'local_path': {'type': 'string'},
+    'remote_path': {'type': 'string'},
+    'bytes': {
+      'type': 'integer',
+      'description': 'Bytes copied so far.',
+    },
+    'files': {'type': 'integer'},
+    'bytes_per_second': {'type': 'integer'},
+    'skipped_existing': {
+      'type': 'array',
+      'items': {'type': 'string'},
+    },
+    'message': {'type': 'string'},
+  },
+  'required': ['transfer_id', 'state'],
+};
 
 const _kWindowToolsNote = 'Windows peers only. Needs agent control. It runs '
     'a PowerShell script like run_command, so the same approval and terminal '
@@ -972,6 +1031,97 @@ class McpDispatcher {
               stop: stop));
         },
         outputSchema: _commandSchema,
+      ),
+      for (final upload in [true, false])
+        _Tool(
+          upload ? 'upload_file' : 'download_file',
+          upload
+              ? 'Copy a file or folder from this computer to the remote '
+                  'computer through a RustDesk file transfer connection that '
+                  'reuses the login of this session. $_kTransferNote'
+              : 'Copy a file from the remote computer to this computer '
+                  'through a RustDesk file transfer connection that reuses the '
+                  'login of this session. $_kTransferNote',
+          {
+            'session_id': _sessionIdProp,
+            'local_path': {
+              'type': 'string',
+              'description': upload
+                  ? 'Absolute path of the file or folder on this computer.'
+                  : 'Absolute path on this computer to write the file to, '
+                      'including its name. Its folder must exist.',
+            },
+            'remote_path': {
+              'type': 'string',
+              'description': upload
+                  ? 'Absolute path on the remote computer to copy to, '
+                      'including the file or folder name, e.g. '
+                      r'C:\Users\Public\Desktop\report.pdf.'
+                  : 'Absolute path of the file on the remote computer.',
+            },
+            'overwrite': {
+              'type': 'boolean',
+              'description': 'Replace files that already exist. Default false: '
+                  'they are skipped and listed in `skipped_existing`.',
+            },
+            'timeout_ms': {
+              'type': 'integer',
+              'description': 'Milliseconds to wait for the transfer to end, '
+                  '0 to 20000. Default 20000. It keeps running after.',
+            },
+          },
+          ['session_id', 'local_path', 'remote_path'],
+          _input,
+          (a) async {
+            final overwrite = a['overwrite'] ?? false;
+            if (overwrite is! bool) {
+              throw McpToolException('Missing or invalid argument: overwrite');
+            }
+            final timeout = a['timeout_ms'] == null
+                ? 20000
+                : _requireInt(a, 'timeout_ms').clamp(0, 20000);
+            return structured(await backend.transferFile(sid(a),
+                upload: upload,
+                localPath: _requireString(a, 'local_path'),
+                remotePath: _requireString(a, 'remote_path'),
+                overwrite: overwrite,
+                timeoutMs: timeout));
+          },
+          outputSchema: _transferSchema,
+        ),
+      _Tool(
+        'get_transfer',
+        'Get the state of a transfer started by upload_file or download_file. '
+            'With `wait_ms` it waits for the transfer to end. `stop` cancels '
+            'it.',
+        {
+          'transfer_id': {
+            'type': 'string',
+            'description': 'Transfer id returned by upload_file or '
+                'download_file.',
+          },
+          'wait_ms': {
+            'type': 'integer',
+            'description': 'Milliseconds to wait, 0 to 20000. Default 0.',
+          },
+          'stop': {
+            'type': 'boolean',
+            'description': 'Cancel the transfer. Default false.',
+          },
+        },
+        ['transfer_id'],
+        _safeWrite,
+        (a) async {
+          final stop = a['stop'] ?? false;
+          if (stop is! bool) {
+            throw McpToolException('Missing or invalid argument: stop');
+          }
+          return structured(await backend.transferStatus(
+              _requireString(a, 'transfer_id'),
+              waitMs: _optionalInt(a, 'wait_ms').clamp(0, 20000),
+              stop: stop));
+        },
+        outputSchema: _transferSchema,
       ),
       _Tool(
         'list_windows',

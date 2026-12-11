@@ -14,6 +14,7 @@ import 'mcp_dispatcher.dart';
 import 'mcp_display.dart';
 import 'mcp_input.dart';
 import 'mcp_terminal.dart';
+import 'mcp_transfer.dart';
 import 'mcp_utils.dart';
 
 const Duration _kSessionWaitTimeout = Duration(seconds: 20);
@@ -41,7 +42,15 @@ class RustDeskMcpBackend implements McpBackend {
   /// Asks the user to run a command; null means the approval expired.
   final Future<bool?> Function(String peerId, String command)? approveCommand;
 
-  RustDeskMcpBackend({required this.approveConnect, this.approveCommand});
+  /// Asks the user to allow a file transfer; [description] says what is
+  /// copied where. Null means the user did not answer in time.
+  final Future<bool?> Function(String peerId, String description)?
+      approveTransfer;
+
+  RustDeskMcpBackend(
+      {required this.approveConnect,
+      this.approveCommand,
+      this.approveTransfer});
 
   bool _stopped = false;
 
@@ -949,6 +958,106 @@ class RustDeskMcpBackend implements McpBackend {
       {int waitMs = 0, bool stop = false}) async {
     final job = _jobs[jobId];
     if (job == null) throw McpToolException('Unknown job_id: $jobId');
+    if (stop) {
+      await job.stop();
+    } else {
+      await job.wait(DateTime.now().add(Duration(
+          milliseconds: waitMs.clamp(0, _kCallBudget.inMilliseconds))));
+    }
+    return job.snapshot();
+  }
+
+  final Map<String, McpTransferJob> _transfers = {};
+  int _transferCount = 0;
+
+  @override
+  Future<Map<String, dynamic>> transferFile(String sessionId,
+      {required bool upload,
+      required String localPath,
+      required String remotePath,
+      bool overwrite = false,
+      int timeoutMs = 0}) async {
+    final deadline = DateTime.now().add(Duration(
+        milliseconds: timeoutMs.clamp(0, _kCallBudget.inMilliseconds)));
+    final s = await _writable(sessionId);
+    final input = _inputFor(sessionId);
+    if (input == null) throw McpToolException(mcpHumanControlMessage);
+    _checkGrant(sessionId, input);
+    final platform = await bind.sessionGetPlatform(
+        sessionId: UuidValue(sessionId), isRemote: true);
+    final remoteWindows = platform == kPeerPlatformWindows;
+    if (!(remoteWindows
+        ? RegExp(r'^([A-Za-z]:[\\/]|\\\\)').hasMatch(remotePath)
+        : remotePath.startsWith('/'))) {
+      throw McpToolException('`remote_path` must be an absolute path on the '
+          'remote computer, e.g. ${remoteWindows ? r'C:\Users\Public\file.txt' : '/tmp/file.txt'}.');
+    }
+    if (!File(localPath).isAbsolute) {
+      throw McpToolException('`local_path` must be an absolute path on this '
+          'computer.');
+    }
+    final bool isDir;
+    if (upload) {
+      final type = FileSystemEntity.typeSync(localPath);
+      if (type == FileSystemEntityType.notFound) {
+        throw McpToolException('$localPath does not exist on this computer.');
+      }
+      isDir = type == FileSystemEntityType.directory;
+    } else {
+      if (!Directory(File(localPath).parent.path).existsSync()) {
+        throw McpToolException('The folder of $localPath does not exist on '
+            'this computer.');
+      }
+      isDir = false;
+    }
+    for (final id in _transfers.keys.toList()) {
+      if (_transfers.length < 20) break;
+      if (_transfers[id]!.finished) _transfers.remove(id);
+    }
+    final job = McpTransferJob('t${++_transferCount}', s['peer_id'] as String,
+        upload: upload,
+        localPath: localPath,
+        remotePath: remotePath,
+        overwrite: overwrite,
+        isDir: isDir);
+    _transfers[job.id] = job;
+    () async {
+      try {
+        if (!mainGetLocalBoolOptionSync(kOptionMcpAutoApproveTransfer)) {
+          final ask = approveTransfer;
+          final what = upload
+              ? 'Upload${isDir ? ' folder' : ''}\n$localPath\n-> $remotePath'
+              : 'Download\n$remotePath\n-> $localPath';
+          final allowed = ask == null
+              ? false
+              : await ask(job.peerId,
+                  overwrite ? '$what\n(overwrite existing files)' : what);
+          if (allowed == null) {
+            throw McpToolException('Transfer approval timed out.');
+          }
+          if (!allowed) {
+            throw McpToolException('The user denied the transfer.');
+          }
+        }
+        _checkGrant(sessionId, input);
+        job.start(sessionId, input.grantId);
+      } on McpToolException catch (e) {
+        job.fail(e.message);
+      } catch (e) {
+        job.fail('$e');
+      }
+    }();
+    await job.wait(deadline);
+    return job.snapshot();
+  }
+
+  @override
+  Future<Map<String, dynamic>> transferStatus(String transferId,
+      {int waitMs = 0, bool stop = false}) async {
+    final job = _transfers[transferId];
+    if (job == null) {
+      throw McpToolException('Unknown transfer_id: $transferId');
+    }
     if (stop) {
       await job.stop();
     } else {
