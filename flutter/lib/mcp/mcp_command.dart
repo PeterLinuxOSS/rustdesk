@@ -9,17 +9,42 @@ const int kMcpMaxCommandOutput = 64 * 1024;
 const String _kMarker = 'RDMCP_';
 
 // One line, so PSReadLine cannot run part of a multi-line command early.
-// `{S}` is the command as base64 UTF-8 and `{N}` the marker nonce. The shell
-// is new, so clearing $Error loses nothing; an error the script wrote makes
-// the exit code 1 unless a native command set its own.
+// `{S}` is the command as base64 UTF-8, `{N}` the marker nonce and `{E}`
+// [_kPowerShellChild] encoded for -EncodedCommand. The command runs in a
+// child PowerShell, so an `exit` in it ends only the child and its code is
+// reported: the Windows terminal does not tell when the shell itself exits.
+// -NonInteractive makes a prompt fail instead of waiting for input that never
+// comes.
 const String _kPowerShell = r"""$__n='{N}';"RDMCP_${__n}_B";"""
-    r"""$global:LASTEXITCODE=0;$Error.Clear();$__ok=$true;"""
-    r"""try{& ([ScriptBlock]::Create([Text.Encoding]::UTF8.GetString("""
-    r"""[Convert]::FromBase64String('{S}'))));$__ok=$?}"""
+    r"""$env:RDMCP_S=[Text.Encoding]::UTF8.GetString("""
+    r"""[Convert]::FromBase64String('{S}'));"""
+    r"""& (Get-Process -Id $PID).Path -NoProfile -NonInteractive"""
+    r""" -EncodedCommand {E};$__c=$LASTEXITCODE;"""
+    r""""RDMCP_${__n}_E${__c}_";exit $__c""";
+
+// Runs the command from RDMCP_S, which it removes so that programs the command
+// starts do not inherit it. The child is new, so $Error holds only what the
+// command wrote: an error makes the exit code 1 unless a native command or
+// `exit` set its own.
+const String _kPowerShellChild = r"""$__s=$env:RDMCP_S;"""
+    r"""Remove-Item Env:RDMCP_S;$global:LASTEXITCODE=0;$__ok=$true;"""
+    r"""try{& ([ScriptBlock]::Create($__s));$__ok=$?}"""
     r"""catch{$_|Out-String|Write-Host;$__ok=$false};"""
-    r"""$__c=if($global:LASTEXITCODE){$global:LASTEXITCODE}"""
-    r"""elseif($__ok -and !$Error.Count){0}else{1}"""
-    r""";"RDMCP_${__n}_E${__c}_";exit $__c""";
+    r"""exit $(if($global:LASTEXITCODE){$global:LASTEXITCODE}"""
+    r"""elseif($__ok -and !$Error.Count){0}else{1})""";
+
+// -EncodedCommand takes base64 of UTF-16LE.
+String _utf16Base64(String text) {
+  final bytes = <int>[];
+  for (final unit in text.codeUnits) {
+    bytes
+      ..add(unit & 0xff)
+      ..add(unit >> 8);
+  }
+  return base64Encode(bytes);
+}
+
+final String _kPowerShellChildEncoded = _utf16Base64(_kPowerShellChild);
 
 // The leading space keeps the line out of shell history where that is set up.
 // `{C}` is the command quoted for single quotes.
@@ -34,8 +59,10 @@ const String _kPosix = r""" __n={N}; printf 'RDMCP_%s_B\n' "$__n"; """
 String mcpWrapCommand(String command, String nonce, {required bool windows}) {
   if (windows) {
     final script = base64Encode(utf8.encode(command));
-    final line =
-        _kPowerShell.replaceFirst('{N}', nonce).replaceFirst('{S}', script);
+    final line = _kPowerShell
+        .replaceFirst('{N}', nonce)
+        .replaceFirst('{S}', script)
+        .replaceFirst('{E}', _kPowerShellChildEncoded);
     return '$line\r';
   }
   final quoted = command

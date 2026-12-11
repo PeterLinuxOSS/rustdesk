@@ -828,6 +828,22 @@ void main() {
       }
     });
 
+    test('on Windows the command runs in a child PowerShell', () {
+      final input = mcpWrapCommand('exit 3', nonce, windows: true);
+      final encoded =
+          RegExp(r'-EncodedCommand ([A-Za-z0-9+/=]+);').firstMatch(input)![1]!;
+      final bytes = base64Decode(encoded);
+      final child = String.fromCharCodes([
+        for (var i = 0; i < bytes.length; i += 2) bytes[i] | bytes[i + 1] << 8
+      ]);
+      // An `exit` in the command ends only the child; the parent then prints
+      // the end marker with the child's exit code.
+      expect(input, contains('-NonInteractive'));
+      expect(input, contains(r'$__c=$LASTEXITCODE'));
+      expect(child, startsWith(r'$__s=$env:RDMCP_S;Remove-Item Env:RDMCP_S;'));
+      expect(child, contains(r'[ScriptBlock]::Create($__s)'));
+    });
+
     test('takes the output between the markers from a split stream', () {
       const stream = '\x1b[HPS> \x1b[93m\$__n\x1b[m="RDMCP_\${__n}_B"\r\n'
           'RDMCP_${nonce}_B\r\nline one\r\n\x1b[31mred\x1b[m\x1b[3Cgap\r\n'
