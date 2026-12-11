@@ -87,7 +87,9 @@ class McpServerManager {
     if (running && _server?.port == currentPort) return;
     await _stop();
     final backend = RustDeskMcpBackend(
-        approveConnect: _askUser, approveCommand: _askCommand);
+        approveConnect: _askUser,
+        approveCommand: _askCommand,
+        approveTransfer: _askTransfer);
     final server =
         McpHttpServer(McpDispatcher(backend), token ?? await _token());
     await server.start(port: currentPort);
@@ -149,7 +151,20 @@ class McpServerManager {
     return allowed;
   }
 
-  Future<bool?> _askCommand(String peerId, String command) async {
+  Future<bool?> _askCommand(String peerId, String command) => _askText(
+      peerId,
+      command,
+      'MCP command request',
+      'An MCP client wants to run this command on {} and read its output. Allow?');
+
+  Future<bool?> _askTransfer(String peerId, String description) => _askText(
+      peerId,
+      description,
+      'MCP file transfer request',
+      'An MCP client wants to copy files between this computer and {}. Allow?');
+
+  Future<bool?> _askText(
+      String peerId, String detail, String title, String question) async {
     final context = globalKey.currentContext;
     if (context == null) return false;
     if (await windowManager.isMinimized()) await windowManager.restore();
@@ -160,19 +175,17 @@ class McpServerManager {
       context: context,
       barrierDismissible: false,
       builder: (ctx) => AlertDialog(
-        title: Text(translate('MCP command request')),
+        title: Text(translate(title)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(translate(
-                    'An MCP client wants to run this command on {} and read its output. Allow?')
-                .replaceAll('{}', peerId)),
+            Text(translate(question).replaceAll('{}', peerId)),
             const SizedBox(height: 12),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 240, maxWidth: 560),
               child: SingleChildScrollView(
-                child: SelectableText(command,
+                child: SelectableText(detail,
                     style: const TextStyle(fontFamily: 'monospace')),
               ),
             ),

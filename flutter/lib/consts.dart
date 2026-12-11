@@ -110,6 +110,8 @@ const String kOptionMcpServerToken = "mcp-server-token";
 const String kOptionMcpAutoApproveControl = "allow-mcp-auto-approve";
 const String kOptionMcpAutoApproveConnect = "allow-mcp-auto-approve-connect";
 const String kOptionMcpAutoApproveCommand = "allow-mcp-auto-approve-command";
+const String kOptionMcpAutoApproveTransfer =
+    "allow-mcp-auto-approve-transfer";
 const String kOptionWhitelist = "whitelist";
 const String kOptionIdWhitelist = "id-whitelist";
 const String kOptionEnableAbr = "enable-abr";

@@ -421,24 +421,50 @@ pub fn add_terminal_session(
     grant_id: &str,
     terminal_session_id: SessionID,
 ) -> String {
+    add_side_session(session_id, grant_id, terminal_session_id, true)
+}
+
+/// Adds a file transfer connection for `upload_file` and `download_file` to
+/// the peer of `session_id`, logged in like that session.
+pub fn add_file_transfer_session(
+    session_id: SessionID,
+    grant_id: &str,
+    transfer_session_id: SessionID,
+) -> String {
+    add_side_session(session_id, grant_id, transfer_session_id, false)
+}
+
+fn add_side_session(
+    session_id: SessionID,
+    grant_id: &str,
+    side_session_id: SessionID,
+    terminal: bool,
+) -> String {
     let Some(session) = crate::flutter::sessions::get_session_by_session_id(&session_id) else {
         return "The session was closed.".into();
     };
     let (id, conn_token, login_method) = {
         let owner = session.ui_handler.mcp.owner.read().unwrap();
         if !owner.accepts(Some(grant_id)) {
-            return "Control changed; the command was cancelled.".into();
+            return format!(
+                "Control changed; the {} was cancelled.",
+                if terminal { "command" } else { "transfer" }
+            );
         }
         let lc = session.lc.read().unwrap();
         let Some(pi) = lc.peer_info.as_ref() else {
             return "The session is not ready.".into();
         };
-        if pi.platform == crate::common::PLATFORM_ANDROID {
-            return "Android peers have no terminal.".into();
-        }
-        if hbb_common::get_version_number(&pi.version) < hbb_common::get_version_number("1.4.1")
-        {
-            return "Running commands needs RustDesk 1.4.1 or newer on the remote side.".into();
+        if terminal {
+            if pi.platform == crate::common::PLATFORM_ANDROID {
+                return "Android peers have no terminal.".into();
+            }
+            if hbb_common::get_version_number(&pi.version)
+                < hbb_common::get_version_number("1.4.1")
+            {
+                return "Running commands needs RustDesk 1.4.1 or newer on the remote side."
+                    .into();
+            }
         }
         (
             lc.get_id().to_owned(),
@@ -446,23 +472,29 @@ pub fn add_terminal_session(
             lc.get_login_method(),
         )
     };
-    // Sessions of one peer and type share a connection, so a terminal window
-    // to this peer would carry the command and its service.
-    if crate::flutter::sessions::get_session_count(
-        id.clone(),
-        hbb_common::rendezvous_proto::ConnType::TERMINAL,
-    ) > 0
-    {
-        return "A terminal connection to this peer is open, in a RustDesk terminal window or for another command. Close the window or wait for the command, then try again.".into();
+    let conn_type = if terminal {
+        hbb_common::rendezvous_proto::ConnType::TERMINAL
+    } else {
+        hbb_common::rendezvous_proto::ConnType::FILE_TRANSFER
+    };
+    // Sessions of one peer and type share a connection, so a terminal or file
+    // transfer window to this peer would carry the agent's work too.
+    if crate::flutter::sessions::get_session_count(id.clone(), conn_type) > 0 {
+        return if terminal {
+            "A terminal connection to this peer is open, in a RustDesk terminal window or for another command. Close the window or wait for the command, then try again."
+        } else {
+            "A file transfer connection to this peer is open, in a RustDesk file transfer window or for another transfer. Close the window or wait for the transfer, then try again."
+        }
+        .into();
     }
-    let terminal = match crate::flutter::session_add(
-        &terminal_session_id,
+    let side = match crate::flutter::session_add(
+        &side_session_id,
         &id,
+        !terminal,
         false,
         false,
         false,
-        false,
-        true,
+        terminal,
         "",
         false,
         String::new(),
@@ -470,18 +502,20 @@ pub fn add_terminal_session(
         conn_token,
         login_method,
     ) {
-        Ok(terminal) => terminal,
+        Ok(side) => side,
         Err(e) => return e.to_string(),
     };
-    if !crate::flutter::sessions::get_session_by_session_id(&terminal_session_id)
-        .is_some_and(|current| std::sync::Arc::ptr_eq(&current, &terminal))
+    if !crate::flutter::sessions::get_session_by_session_id(&side_session_id)
+        .is_some_and(|current| std::sync::Arc::ptr_eq(&current, &side))
     {
-        crate::flutter::sessions::remove_session_by_session_id(&terminal_session_id);
-        return "A terminal connection to this peer was opened meanwhile. Try again.".into();
+        crate::flutter::sessions::remove_session_by_session_id(&side_session_id);
+        return "A connection of this kind to this peer was opened meanwhile. Try again.".into();
     }
-    let mut lc = terminal.lc.write().unwrap();
-    lc.mcp_terminal = true;
-    lc.is_terminal_admin = false;
+    if terminal {
+        let mut lc = side.lc.write().unwrap();
+        lc.mcp_terminal = true;
+        lc.is_terminal_admin = false;
+    }
     String::new()
 }
 
