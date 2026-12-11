@@ -849,5 +849,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("MCP command request", ""),
         ("An MCP client wants to run this command on {} and read its output. Allow?", ""),
         ("Automatically approve commands from MCP clients", ""),
+        ("Keyboard mode", ""),
+        ("Enable Unicode input", ""),
+        ("unicode-input-tip", ""),
+        ("Remote terminal access requires an active desktop session", ""),
     ].iter().cloned().collect();
 }
