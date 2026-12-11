@@ -239,6 +239,29 @@ jobs:
         with:
           version: ${{ env.LLVM_VERSION }}
 
+      # Some Windows runner images have no unzip, which flutter-action's setup.sh
+      # needs. Windows' own tar.exe extracts zip files.
+      - name: Provide unzip for flutter-action
+        shell: bash
+        run: |
+          if command -v unzip >/dev/null 2>&1; then exit 0; fi
+          mkdir -p /c/unzip-shim
+          cat > /c/unzip-shim/unzip <<'EOF'
+          #!/bin/bash
+          file=""; dest="."
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dest="$2"; shift 2 ;;
+              -*) shift ;;
+              *) file="$1"; shift ;;
+            esac
+          done
+          mkdir -p "$dest"
+          exec /c/Windows/System32/tar.exe -xf "$(cygpath -w "$file")" -C "$(cygpath -w "$dest")"
+          EOF
+          chmod +x /c/unzip-shim/unzip
+          echo 'C:\unzip-shim' >> "$GITHUB_PATH"
+
       - name: Install flutter
         id: flutter
         # arm64 builds with FLUTTER_WINDOWS_ARM_VERSION (>=3.44); x64 stays on FLUTTER_VERSION.
