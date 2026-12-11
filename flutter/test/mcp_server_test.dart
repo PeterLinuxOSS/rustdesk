@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter_hbb/mcp/mcp_command.dart';
 import 'package:flutter_hbb/mcp/mcp_utils.dart';
+import 'package:flutter_hbb/mcp/mcp_windows_ui.dart';
 import 'package:flutter_hbb/mcp/mcp_dispatcher.dart';
 import 'package:flutter_hbb/mcp/mcp_http_server.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -145,9 +146,15 @@ class _FakeBackend implements McpBackend {
   Future<void> disconnect(String sessionId) async =>
       calls.add('disconnect $sessionId');
 
+  String uiOutput = '';
+
   @override
   Future<Map<String, dynamic>> runCommand(String sessionId, String command,
-      {int timeoutMs = 0}) async {
+      {int timeoutMs = 0, bool windowsOnly = false}) async {
+    if (windowsOnly) {
+      calls.add('ui $sessionId ${command.split('\n').first} $timeoutMs');
+      return {'job_id': 'j2', 'state': 'done', 'exit_code': 0, 'output': uiOutput};
+    }
     calls.add('run $sessionId $command $timeoutMs');
     return {'job_id': 'j1', 'state': 'running', 'output': 'partial'};
   }
@@ -249,6 +256,9 @@ void main() {
         'run_command',
         'get_command_output',
         'wait_for',
+        'list_windows',
+        'read_window',
+        'act_element',
       });
       for (final t in r['result']['tools']) {
         expect(t['inputSchema']['type'], 'object');
@@ -746,6 +756,53 @@ void main() {
       expect(backend.calls, ['run s Get-Date 20000', 'run s ls 20000']);
     });
 
+    test('window tools run the script and return its result', () async {
+      backend.uiOutput = 'noise\r\nRDUIA:{"windows":[{"window":5,'
+          '"title":"A\\u010d","rect":[10,20,30,40]}]}:RDUIA\r\n';
+      final r = await _rpc(dispatcher, _call('list_windows', {'session_id': 's'}));
+      expect(r['result']['structuredContent'], {
+        'windows': [
+          {
+            'window': 5,
+            'title': 'A\u010d',
+            'rect': [10, 20, 30, 40]
+          }
+        ]
+      });
+      expect(backend.calls, [
+        'ui s # MCP: list the windows (UI Automation) 20000',
+        'get_session s 0',
+      ]);
+    });
+
+    test('act_element checks its arguments before running', () async {
+      for (final args in [
+        {'window': 5, 'action': 'invoke'},
+        {'window': 5, 'action': 'invoke', 'element': '1;rm'},
+        {'window': 5, 'action': 'set_value', 'element': '42.1'},
+        {'window': 5, 'action': 'launch'},
+        {'window': 'x', 'action': 'close'},
+      ]) {
+        final r = await _rpc(
+            dispatcher, _call('act_element', {'session_id': 's', ...args}));
+        expect(r['result']['isError'], true, reason: '$args');
+      }
+      expect(backend.calls, isEmpty);
+      backend.uiOutput = 'RDUIA:{"ok":true,"finished":true}:RDUIA';
+      final r = await _rpc(
+          dispatcher,
+          _call('act_element', {
+            'session_id': 's',
+            'window': 5,
+            'element': '42.-3.7',
+            'action': 'set_value',
+            'value': 'ahoj',
+          }));
+      expect(r['result']['structuredContent'], {'ok': true, 'finished': true});
+      expect(backend.calls.first,
+          'ui s # MCP: set_value control 42.-3.7 in window 5 (UI Automation) 20000');
+    });
+
     test('get_command_output passes the wait and stop', () async {
       final bad = await _rpc(dispatcher,
           _call('get_command_output', {'job_id': 'j1', 'stop': 'yes'}));
@@ -813,6 +870,57 @@ void main() {
             'region': {'x': 0, 'y': 0, 'width': 0, 'height': 1},
           }));
       expect(bad['result']['isError'], true);
+    });
+  });
+
+  group('windows ui', () {
+    const displays = [
+      {'index': 0, 'x': 0, 'y': 0, 'width': 1920, 'height': 1080},
+      {'index': 1, 'x': 1920, 'y': 0, 'width': 1280, 'height': 1024},
+    ];
+    Map<String, dynamic> done(String output) =>
+        {'state': 'done', 'exit_code': 0, 'output': output};
+
+    test('the command carries the arguments and starts with the summary', () {
+      final command = mcpWindowsUiCommand('MCP: test', {'op': 'read', 'window': 9});
+      expect(command, startsWith('# MCP: test\n'));
+      expect(command, isNot(contains('{ARGS}')));
+      final encoded = base64Encode(utf8.encode(jsonEncode({'op': 'read', 'window': 9})));
+      expect(command, contains("FromBase64String('$encoded')"));
+    });
+
+    test('the result survives line breaks and moves rects onto displays', () {
+      final r = mcpWindowsUiResult(
+          done('x\r\nRDUIA:{"elements":[{"id":"1","re\r\nct":0},'
+              '{"rect":[2000,10,100,50]},{"rect":[5,6,7,8]},'
+              '{"rect":[-900,0,10,10]}]}:RDUIA\r\n'),
+          displays);
+      expect(r['elements'], [
+        {'id': '1', 'rect': 0},
+        {
+          'display': 1,
+          'rect': [80, 10, 100, 50]
+        },
+        {
+          'rect': [5, 6, 7, 8]
+        },
+        {
+          'rect': [-900, 0, 10, 10]
+        },
+      ]);
+    });
+
+    test('errors and unfinished commands become tool errors', () {
+      for (final snapshot in [
+        done('RDUIA:{"error":"No window"}:RDUIA'),
+        done('PowerShell failed'),
+        done('RDUIA:{not json:RDUIA'),
+        {'state': 'waiting_for_approval', 'output': ''},
+        {'state': 'failed', 'output': '', 'message': 'This tool needs a Windows peer.'},
+      ]) {
+        expect(() => mcpWindowsUiResult(snapshot, displays),
+            throwsA(isA<McpToolException>()), reason: '$snapshot');
+      }
     });
   });
 
