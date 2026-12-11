@@ -106,6 +106,8 @@ const String kOptionEnableLanDiscovery = "enable-lan-discovery";
 const String kOptionEnableMcpServer = "allow-mcp-server";
 // Off by default: each command needs its own approval.
 const String kOptionMcpAutoApproveCommand = "allow-mcp-auto-approve-command";
+const String kOptionMcpAutoApproveTransfer =
+    "allow-mcp-auto-approve-transfer";
 const String kOptionWhitelist = "whitelist";
 const String kOptionIpBlacklist = "ip-blacklist";
 const String kOptionIdWhitelist = "id-whitelist";
