@@ -900,7 +900,7 @@ class RustDeskMcpBackend implements McpBackend {
 
   @override
   Future<Map<String, dynamic>> runCommand(String sessionId, String command,
-      {int timeoutMs = 0}) async {
+      {int timeoutMs = 0, bool windowsOnly = false}) async {
     final deadline = DateTime.now().add(Duration(
         milliseconds: timeoutMs.clamp(0, _kCallBudget.inMilliseconds)));
     final s = await _writable(sessionId);
@@ -909,6 +909,9 @@ class RustDeskMcpBackend implements McpBackend {
     _checkGrant(sessionId, input);
     final platform = await bind.sessionGetPlatform(
         sessionId: UuidValue(sessionId), isRemote: true);
+    if (windowsOnly && platform != kPeerPlatformWindows) {
+      throw McpToolException('This tool needs a Windows peer.');
+    }
     // Forget the oldest finished jobs, so the map does not grow for the
     // lifetime of the server.
     for (final id in _jobs.keys.toList()) {

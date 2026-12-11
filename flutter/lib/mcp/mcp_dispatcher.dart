@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'mcp_command.dart';
 import 'mcp_image.dart';
 import 'mcp_utils.dart';
+import 'mcp_windows_ui.dart';
 
 const String kMcpProtocolVersion = '2025-06-18';
 
@@ -86,9 +87,10 @@ abstract class McpBackend {
 
   /// Runs [command] on the peer of [sessionId] once the user approves it.
   /// Waits up to [timeoutMs] and returns the job's state and output so far;
-  /// [commandOutput] reads a job that is still running.
+  /// [commandOutput] reads a job that is still running. With [windowsOnly] it
+  /// fails at once on a peer that is not Windows.
   Future<Map<String, dynamic>> runCommand(String sessionId, String command,
-      {int timeoutMs = 0});
+      {int timeoutMs = 0, bool windowsOnly = false});
 
   /// Returns a job's state and the output since the previous result, waiting
   /// up to [waitMs] for it to end. [stop] ends the job first.
@@ -126,6 +128,31 @@ class _Tool {
 const _readOnly = {'readOnlyHint': true};
 const _safeWrite = {'readOnlyHint': false, 'destructiveHint': false};
 const _input = {'readOnlyHint': false, 'destructiveHint': true};
+
+const _kWindowToolsNote = 'Windows peers only. Needs agent control. It runs '
+    'a PowerShell script like run_command, so the same approval and terminal '
+    'permission apply, and it waits up to 20 seconds; '
+    'windows of programs that draw their own controls (games, Flutter apps, '
+    'remote desktops) and the secure desktop (UAC, sign-in) show nothing.';
+
+const _windowProp = {
+  'type': 'integer',
+  'description': 'The window `window` handle from list_windows.',
+};
+
+const _kElementActions = [
+  'invoke',
+  'toggle',
+  'select',
+  'expand',
+  'collapse',
+  'set_value',
+  'focus',
+  'close',
+  'minimize',
+  'maximize',
+  'restore',
+];
 
 const _sessionIdProp = {
   'type': 'string',
@@ -288,6 +315,14 @@ class McpDispatcher {
           'structuredContent': value,
         };
     String sid(Map<String, dynamic> a) => _requireString(a, 'session_id');
+    Future<Map<String, dynamic>> windowsUi(
+        String session, String summary, Map<String, dynamic> args) async {
+      final result = await backend.runCommand(
+          session, mcpWindowsUiCommand(summary, args),
+          timeoutMs: 20000, windowsOnly: true);
+      final displays = (await backend.getSession(session))['displays'];
+      return mcpWindowsUiResult(result, displays is List ? displays : const []);
+    }
     Future<Map<String, dynamic>> input(
         Map<String, dynamic> a, Future<void> Function() send) async {
       final after = a['screenshot_after_ms'];
@@ -939,6 +974,142 @@ class McpDispatcher {
         outputSchema: _commandSchema,
       ),
       _Tool(
+        'list_windows',
+        'List the top-level windows on a Windows peer with their handle, '
+            'title, program, position in display pixels, state and which one '
+            'has the focus. Faster than reading a screenshot to find a window. '
+            '$_kWindowToolsNote',
+        {'session_id': _sessionIdProp},
+        ['session_id'],
+        _readOnly,
+        (a) async => structured(await windowsUi(
+            sid(a), 'MCP: list the windows (UI Automation)', {'op': 'list'})),
+      ),
+      _Tool(
+        'read_window',
+        'List the controls of one window on a Windows peer: buttons, fields, '
+            'list items, menus and text, each with an `id`, type, name, value, '
+            'position in display pixels and the `actions` act_element can do '
+            'with it. Use it to find what to click or fill in without a '
+            'screenshot. Controls that are scrolled out of view are left out '
+            'unless `include_offscreen` is set. A window that runs as '
+            'administrator shows almost nothing: Windows hides it from this '
+            'tool, so use a screenshot there. $_kWindowToolsNote',
+        {
+          'session_id': _sessionIdProp,
+          'window': _windowProp,
+          'name': {
+            'type': 'string',
+            'description': 'Only controls whose name or value contains this '
+                'text, case ignored. Wildcards * and ? are allowed.',
+          },
+          'type': {
+            'type': 'string',
+            'description': 'Only controls of this type, e.g. Button, Edit, '
+                'ListItem, MenuItem, CheckBox, TabItem.',
+          },
+          'max_elements': {
+            'type': 'integer',
+            'description': 'At most this many controls, 1 to 300. Default '
+                '100. `more` tells when some were left out.',
+          },
+          'include_offscreen': {
+            'type': 'boolean',
+            'description': 'Also list controls that are not visible. Default '
+                'false.',
+          },
+        },
+        ['session_id', 'window'],
+        _readOnly,
+        (a) async {
+          final offscreen = a['include_offscreen'] ?? false;
+          if (offscreen is! bool) {
+            throw McpToolException(
+                'Missing or invalid argument: include_offscreen');
+          }
+          final name = a['name'] == null ? '' : _requireString(a, 'name');
+          final type = a['type'] == null ? '' : _requireString(a, 'type');
+          final window = _requireInt(a, 'window');
+          return structured(await windowsUi(sid(a), 'MCP: read window $window '
+              '(UI Automation)', {
+            'op': 'read',
+            'window': window,
+            'name': name,
+            'type': type,
+            'max': a['max_elements'] == null
+                ? 100
+                : _requireInt(a, 'max_elements').clamp(1, 300),
+            'offscreen': offscreen,
+          }));
+        },
+      ),
+      _Tool(
+        'act_element',
+        'Act on a control from read_window, or on the window itself when '
+            '`element` is left out, without moving the mouse: `invoke` '
+            'presses a button or menu item, `toggle` a check box, `select` a '
+            'list or tab item, `expand` and `collapse` a tree or combo box, '
+            '`set_value` replaces the text of a field, `focus` moves the '
+            'keyboard focus there. For the window: `focus`, `close`, '
+            '`minimize`, `maximize` and `restore`. It returns once the action '
+            'is done, or after 5 seconds with `finished` false, e.g. when it '
+            'opened a dialog that waits. Check the result with read_window or '
+            'a screenshot. Needs agent control. $_kWindowToolsNote',
+        {
+          'session_id': _sessionIdProp,
+          'window': _windowProp,
+          'element': {
+            'type': 'string',
+            'description': 'The control `id` from read_window. Ids change when '
+                'a window is rebuilt; read it again if one is not found.',
+          },
+          'action': {
+            'type': 'string',
+            'enum': _kElementActions,
+          },
+          'value': {
+            'type': 'string',
+            'description': 'The text for `set_value`.',
+          },
+        },
+        ['session_id', 'window', 'action'],
+        _input,
+        (a) async {
+          final action = _requireString(a, 'action');
+          if (!_kElementActions.contains(action)) {
+            throw McpToolException('Invalid action: $action');
+          }
+          final element =
+              a['element'] == null ? '' : _requireString(a, 'element');
+          if (element.isNotEmpty &&
+              !RegExp(r'^-?\d+(\.-?\d+)*$').hasMatch(element)) {
+            throw McpToolException('Invalid element id: $element');
+          }
+          if (element.isEmpty &&
+              !const ['focus', 'close', 'minimize', 'maximize', 'restore']
+                  .contains(action)) {
+            throw McpToolException('`$action` needs an `element`.');
+          }
+          final value = a['value'] == null ? '' : _requireString(a, 'value');
+          if (action == 'set_value' && a['value'] == null) {
+            throw McpToolException('`set_value` needs a `value`.');
+          }
+          final window = _requireInt(a, 'window');
+          final target =
+              element.isEmpty ? 'window' : 'control $element in window';
+          return structured(await windowsUi(
+              sid(a),
+              'MCP: $action $target $window (UI Automation)',
+              {
+                'op': 'act',
+                'window': window,
+                'element': element,
+                'action': action,
+                'value': value,
+              }));
+        },
+      ),
+      _Tool(
         'wait_for',
         'Wait until the remote screen changes, or until it stops changing, '
             'and return a screenshot. Use it instead of guessing a '
@@ -1160,7 +1331,14 @@ class McpDispatcher {
                   'using mouse or keyboard tools. If a write is refused because '
                   'the human is in control, call `request_control`; call '
                   '`release_control` when you are done. Input tools accept '
-                  '`screenshot_after_ms` to return a screenshot of the result.',
+                  '`screenshot_after_ms` to return a screenshot of the result. '
+                  'To work faster, start programs and read system state with '
+                  '`run_command` instead of clicking through menus, wait with '
+                  '`wait_for` instead of fixed delays, and on Windows find and '
+                  'press controls with `list_windows`, `read_window` and '
+                  '`act_element` before falling back to screenshots and '
+                  'coordinates. Pass `scale` to `screenshot` when a smaller '
+                  'image is enough.',
         };
       case 'ping':
         return {};
