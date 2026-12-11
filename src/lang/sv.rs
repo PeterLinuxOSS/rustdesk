@@ -830,6 +830,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("drm-capture-tip", "Fångar skärmen direkt från grafikkortet via RustDesk-tjänsten, utan Waylands fråga om skärmdelning, även på inloggningsskärmen. Fungerar kanske inte på alla enheter; om anslutningar fortfarande ber om skärmdelning, stäng av detta eller använd X11. Att ändra detta kopplar från aktuella sessioner."),
         ("wayland-drm-tip", "Prova DRM-skärminspelning för obevakad åtkomst på Wayland, eller använd X11 om det inte fungerar."),
         ("login-wayland-drm-tip", "Prova DRM-skärminspelning för att nå Waylands inloggningsskärm, eller byt den till X11."),
+        ("Keyboard mode", "Tangentbordsläge"),
+        ("Enable Unicode input", "Aktivera Unicode-inmatning"),
+        ("unicode-input-tip", "Fånga Unicode-text som skickas av verktyg som KeePassXC Auto-Type. Kräver inmatningskälla 1."),
+        ("Remote terminal access requires an active desktop session", "Fjärråtkomst till terminalen kräver en aktiv skrivbordssession"),
         ("MCP server", ""),
         ("Enable MCP server", ""),
         ("Running", ""),
@@ -849,9 +853,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("MCP command request", ""),
         ("An MCP client wants to run this command on {} and read its output. Allow?", ""),
         ("Automatically approve commands from MCP clients", ""),
-        ("Keyboard mode", "Tangentbordsläge"),
-        ("Enable Unicode input", "Aktivera Unicode-inmatning"),
-        ("unicode-input-tip", "Fånga Unicode-text som skickas av verktyg som KeePassXC Auto-Type. Kräver inmatningskälla 1."),
-        ("Remote terminal access requires an active desktop session", "Fjärråtkomst till terminalen kräver en aktiv skrivbordssession"),
     ].iter().cloned().collect();
 }

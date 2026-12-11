@@ -830,6 +830,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("drm-capture-tip", "يلتقط الشاشة مباشرة من بطاقة الرسومات عبر خدمة RustDesk، دون طلب مشاركة الشاشة في Wayland، بما في ذلك شاشة تسجيل الدخول. قد لا يعمل على كل الأجهزة؛ إذا استمرت الاتصالات في طلب مشاركة الشاشة، فأوقف هذا الخيار أو استخدم X11. تغيير هذا الخيار يقطع الجلسات الحالية."),
         ("wayland-drm-tip", "للوصول غير المراقب على Wayland، جرّب التقاط الشاشة عبر DRM، أو استخدم X11 إذا لم يعمل."),
         ("login-wayland-drm-tip", "للوصول إلى شاشة تسجيل الدخول في Wayland، جرّب التقاط الشاشة عبر DRM أو حوّلها إلى X11."),
+        ("Keyboard mode", "وضع لوحة المفاتيح"),
+        ("Enable Unicode input", "تفعيل إدخال Unicode"),
+        ("unicode-input-tip", "التقاط نص Unicode الذي ترسله أدوات مثل KeePassXC Auto-Type. يتطلب استخدام مصدر الإدخال 1."),
+        ("Remote terminal access requires an active desktop session", "يتطلب الوصول إلى الطرفية عن بُعد جلسة سطح مكتب نشطة"),
         ("MCP server", ""),
         ("Enable MCP server", ""),
         ("Running", ""),
@@ -849,9 +853,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("MCP command request", ""),
         ("An MCP client wants to run this command on {} and read its output. Allow?", ""),
         ("Automatically approve commands from MCP clients", ""),
-        ("Keyboard mode", "وضع لوحة المفاتيح"),
-        ("Enable Unicode input", "تفعيل إدخال Unicode"),
-        ("unicode-input-tip", "التقاط نص Unicode الذي ترسله أدوات مثل KeePassXC Auto-Type. يتطلب استخدام مصدر الإدخال 1."),
-        ("Remote terminal access requires an active desktop session", "يتطلب الوصول إلى الطرفية عن بُعد جلسة سطح مكتب نشطة"),
     ].iter().cloned().collect();
 }

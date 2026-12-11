@@ -830,6 +830,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("drm-capture-tip", "RustDesk सेवा के माध्यम से सीधे ग्राफ़िक्स कार्ड से स्क्रीन कैप्चर करता है, Wayland के स्क्रीन शेयरिंग पुष्टि संकेत के बिना, लॉगिन स्क्रीन पर भी। यह हर डिवाइस पर काम न करे; यदि कनेक्शन अब भी स्क्रीन साझा करने को कहें, तो इसे बंद करें या X11 का उपयोग करें। इसे बदलने से वर्तमान सत्र डिस्कनेक्ट हो जाते हैं।"),
         ("wayland-drm-tip", "Wayland पर अनअटेंडेड एक्सेस के लिए DRM स्क्रीन कैप्चर आज़माएँ, काम न करे तो X11 का उपयोग करें।"),
         ("login-wayland-drm-tip", "Wayland लॉगिन स्क्रीन एक्सेस करने के लिए DRM स्क्रीन कैप्चर आज़माएँ या इसे X11 पर बदलें।"),
+        ("Keyboard mode", "कीबोर्ड मोड"),
+        ("Enable Unicode input", "Unicode इनपुट सक्षम करें"),
+        ("unicode-input-tip", "KeePassXC Auto-Type जैसे टूल द्वारा भेजे गए Unicode पाठ को कैप्चर करें। इसके लिए इनपुट स्रोत 1 आवश्यक है।"),
+        ("Remote terminal access requires an active desktop session", "टर्मिनल तक दूरस्थ पहुँच के लिए एक सक्रिय डेस्कटॉप सत्र आवश्यक है"),
         ("MCP server", ""),
         ("Enable MCP server", ""),
         ("Running", ""),
@@ -849,9 +853,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("MCP command request", ""),
         ("An MCP client wants to run this command on {} and read its output. Allow?", ""),
         ("Automatically approve commands from MCP clients", ""),
-        ("Keyboard mode", "कीबोर्ड मोड"),
-        ("Enable Unicode input", "Unicode इनपुट सक्षम करें"),
-        ("unicode-input-tip", "KeePassXC Auto-Type जैसे टूल द्वारा भेजे गए Unicode पाठ को कैप्चर करें। इसके लिए इनपुट स्रोत 1 आवश्यक है।"),
-        ("Remote terminal access requires an active desktop session", "टर्मिनल तक दूरस्थ पहुँच के लिए एक सक्रिय डेस्कटॉप सत्र आवश्यक है"),
     ].iter().cloned().collect();
 }

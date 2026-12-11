@@ -830,6 +830,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("drm-capture-tip", "Захватывает экран напрямую с видеокарты через службу RustDesk, без запроса Wayland на демонстрацию экрана, в том числе на экране входа. Может работать не на всех устройствах; если подключения по-прежнему запрашивают демонстрацию экрана, отключите этот параметр или используйте X11. Изменение параметра разрывает текущие сеансы."),
         ("wayland-drm-tip", "Для автоматического доступа в Wayland попробуйте захват экрана через DRM, а если не работает — X11."),
         ("login-wayland-drm-tip", "Для доступа к экрану входа Wayland попробуйте захват экрана через DRM или переключите его на X11."),
+        ("Keyboard mode", "Режим клавиатуры"),
+        ("Enable Unicode input", "Включить ввод Unicode"),
+        ("unicode-input-tip", "Перехватывать текст Unicode, отправляемый такими инструментами, как KeePassXC Auto-Type. Требуется источник ввода 1."),
+        ("Remote terminal access requires an active desktop session", "Для удалённого доступа к терминалу нужен активный сеанс рабочего стола"),
         ("MCP server", ""),
         ("Enable MCP server", ""),
         ("Running", ""),
@@ -849,9 +853,5 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("MCP command request", ""),
         ("An MCP client wants to run this command on {} and read its output. Allow?", ""),
         ("Automatically approve commands from MCP clients", ""),
-        ("Keyboard mode", "Режим клавиатуры"),
-        ("Enable Unicode input", "Включить ввод Unicode"),
-        ("unicode-input-tip", "Перехватывать текст Unicode, отправляемый такими инструментами, как KeePassXC Auto-Type. Требуется источник ввода 1."),
-        ("Remote terminal access requires an active desktop session", "Для удалённого доступа к терминалу нужен активный сеанс рабочего стола"),
     ].iter().cloned().collect();
 }
