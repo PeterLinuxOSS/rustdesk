@@ -101,6 +101,14 @@ try{switch($a.op){
     if(-not $e){throw "No element $($a.element) in this window. Call read_window again."}
   }
   $x=$a.action
+  if($x -eq 'focus' -and -not $a.element){
+    # A top-level window often refuses UI Automation focus; activate it instead.
+    $o=$null
+    if($w.TryGetCurrentPattern([Windows.Automation.WindowPattern]::Pattern,[ref]$o) -and $o.Current.WindowVisualState -eq 'Minimized'){$o.SetWindowVisualState('Normal')}
+    if(-not (New-Object -ComObject WScript.Shell).AppActivate($w.Current.Name)){throw 'Windows did not bring the window to the front.'}
+    Done ([ordered]@{ok=$true;finished=$true;rect=(Rect $w.Current.BoundingRectangle)})
+    return
+  }
   $pat=@{invoke='InvokePattern';toggle='TogglePattern';select='SelectionItemPattern';expand='ExpandCollapsePattern';collapse='ExpandCollapsePattern';set_value='ValuePattern';close='WindowPattern';minimize='WindowPattern';maximize='WindowPattern';restore='WindowPattern'}[$x]
   $o=$null
   if($pat -and -not $e.TryGetCurrentPattern(("Windows.Automation.$pat" -as [type])::Pattern,[ref]$o)){throw "The element does not support $x."}
