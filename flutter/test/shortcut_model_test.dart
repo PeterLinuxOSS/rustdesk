@@ -22,6 +22,12 @@ class _ChatBinding extends Fake implements RustdeskImpl {
   final sent = <(SessionID, String)>[];
   final cmSent = <(int, String)>[];
 
+  // The remote toolbar asks whether an AI agent controls the session.
+  @override
+  String sessionGetAgentControl(
+          {required SessionID sessionId, dynamic hint}) =>
+      '';
+
   @override
   String translate(
           {required String name, required String locale, dynamic hint}) =>
@@ -88,9 +94,6 @@ class _LegacyBinding extends _ChatBinding {
   String mainGetBuildinOption({required String key, dynamic hint}) => '';
 
   final keys = <(String, bool, bool)>[];
-
-  @override
-  String sessionGetAgentControl({required SessionID sessionId, dynamic hint}) => '';
 
 
   @override
