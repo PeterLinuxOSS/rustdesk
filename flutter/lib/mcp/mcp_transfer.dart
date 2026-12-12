@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -44,6 +46,22 @@ class McpTransferJob {
 
   final _done = Completer<void>();
   UuidValue? _transfer;
+
+  /// Bytes now at the destination on this computer, or of the source here
+  /// for an upload; 0 when it cannot be read.
+  int _size() {
+    try {
+      final type = FileSystemEntity.typeSync(localPath);
+      if (type == FileSystemEntityType.file) return File(localPath).lengthSync();
+      if (type != FileSystemEntityType.directory) return 0;
+      return Directory(localPath)
+          .listSync(recursive: true, followLinks: false)
+          .whereType<File>()
+          .fold<int>(0, (sum, f) => sum + f.lengthSync());
+    } catch (_) {
+      return 0;
+    }
+  }
   StreamSubscription<EventToUI>? _events;
   Timer? _openTimer;
   bool _sent = false;
@@ -168,7 +186,6 @@ class McpTransferJob {
             .catchError(
                 (e) => _finish('failed', 'Could not start the transfer: $e'));
       case 'job_progress':
-        files = (int.tryParse('${evt['file_num']}') ?? -1) + 1;
         bytes = double.tryParse('${evt['finished_size']}')?.round() ?? bytes;
         speed = double.tryParse('${evt['speed']}') ?? speed;
       case 'override_file_confirm':
@@ -185,10 +202,16 @@ class McpTransferJob {
             .catchError((e) => _finish(
                 'failed', 'Could not answer the overwrite question: $e'));
       case 'job_done':
-        files = (int.tryParse('${evt['file_num']}') ?? -1) + 1;
+        files = int.tryParse('${evt['file_num']}') ?? files;
         _finish('done', null);
       case 'job_error':
-        _finish('failed', 'The transfer failed: ${evt['err'] ?? 'unknown'}.');
+        final err = '${evt['err'] ?? 'unknown'}';
+        // Declining to overwrite the only file ends the job with this error.
+        if (err == 'skipped' && skipped.isNotEmpty) {
+          _finish('done', 'Files that already exist were skipped.');
+        } else {
+          _finish('failed', 'The transfer failed: $err.');
+        }
     }
   }
 
@@ -196,6 +219,8 @@ class McpTransferJob {
     if (finished) return;
     this.state = state;
     if (reason != null) message = reason;
+    // Small files can finish before any progress event.
+    if (state == 'done' && skipped.isEmpty) bytes = max(bytes, _size());
     _openTimer?.cancel();
     _done.complete();
     _events?.cancel();
