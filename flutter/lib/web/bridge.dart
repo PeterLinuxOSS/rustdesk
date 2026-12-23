@@ -2058,6 +2058,13 @@ class RustdeskImpl {
           dynamic hint}) =>
       'Not supported';
 
+  String sessionAddMcpFileTransfer(
+          {required UuidValue sessionId,
+          required String grantId,
+          required UuidValue transferSessionId,
+          dynamic hint}) =>
+      'Not supported';
+
   bool sessionTrySetAgentControl(
           {required UuidValue sessionId,
           required String connectionId,

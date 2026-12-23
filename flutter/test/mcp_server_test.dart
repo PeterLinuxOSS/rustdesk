@@ -185,6 +185,15 @@ Map<String, dynamic> _call(String tool, Map<String, dynamic> args) => {
     };
 
 void main() {
+  test('side connections must be verified', () {
+    bool unverified(String name, String? secure) => mcpIsUnverifiedConnection(
+        {'name': name, if (secure != null) 'secure': secure});
+    expect(unverified('connection_ready', 'true'), isFalse);
+    expect(unverified('connection_ready', 'false'), isTrue);
+    expect(unverified('connection_ready', null), isTrue);
+    expect(unverified('peer_info', null), isFalse);
+  });
+
   late _FakeBackend backend;
   late McpDispatcher dispatcher;
 

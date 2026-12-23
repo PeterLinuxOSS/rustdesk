@@ -20,7 +20,7 @@ Use the command shown in Settings, not the downloadable Windows portable executa
 
 ## Connection and takeover approval
 
-Every new connection and every takeover of a session already open under human control needs your approval in RustDesk; there is no automatic approval. Taking control back always cancels the agent grant.
+Every new connection and every takeover of a session already open under human control needs your approval in RustDesk; there is no automatic approval for these. Taking control back always cancels the agent grant.
 
 An unanswered connection or takeover prompt expires after 60 seconds and reports an approval timeout, distinct from an explicit denial. Tool calls wait for at most about 25 seconds at a time; if approval is still pending, call the same tool again to keep waiting on that request.
 
@@ -52,6 +52,23 @@ RustDesk maps those original pixels to the selected monitor's input coordinates,
 - `lock_screen`: request the existing Windows, macOS or Linux lock action.
 
 An `ok` result means the action was sent, not that it succeeded. Check the resulting screen.
+
+## Commands and file transfers
+
+`run_command` runs a shell command on the peer and returns its output and exit code; `get_command_output` reads or stops one that is still running. `upload_file` and `download_file` copy files between this computer and the peer; `get_transfer` reads or cancels a transfer.
+
+- Both need agent control, and each command and each transfer needs your approval in RustDesk, which shows the command or the paths. Settings → General has one option for commands and one for transfers that skips this approval. Both are off by default. With the command option on, an agent in control can run anything the remote terminal's user can.
+- Each runs in a connection of its own that reuses the login of the session, so the agent never sees the password. That connection has to be verified like the session. If the session was accepted on the remote side instead of with a password, it fails or has to be accepted there again.
+- The remote side has to allow the terminal or file transfer, and no RustDesk window of that kind to the peer may be open. Commands need RustDesk 1.4.1 or newer there and do not work on Android.
+- Taking control back cancels a command or transfer that still waits for approval. One that has started runs on until it ends or is stopped, or until you turn the server off.
+
+## Windows and controls
+
+`list_windows`, `read_window` and `act_element` read and drive windows on Windows peers through UI Automation. They run a PowerShell script like `run_command`, so the same approval applies. Programs that draw their own controls, windows that run as administrator and the secure desktop show little or nothing; use a screenshot there.
+
+## Waiting for the screen
+
+`wait_for` captures a display until it has changed and settled, or until it is stable, for at most 20 seconds, and returns the last screenshot. Like `screenshot`, it needs agent control.
 
 ## Text input
 

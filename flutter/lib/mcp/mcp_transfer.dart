@@ -145,6 +145,10 @@ class McpTransferJob {
     if (evt['id'] != null && evt['id'] != '$_kActId') {
       if (evt['name'] != 'msgbox' && evt['name'] != 'peer_info') return;
     }
+    if (mcpIsUnverifiedConnection(evt)) {
+      _finish('failed', mcpUnverifiedMessage);
+      return;
+    }
     switch (evt['name']) {
       case 'msgbox':
         final status = mcpConnectionDialog(evt);

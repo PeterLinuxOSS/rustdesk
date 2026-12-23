@@ -109,6 +109,10 @@ class McpCommandJob {
     } catch (_) {
       return;
     }
+    if (mcpIsUnverifiedConnection(evt)) {
+      _finish('failed', mcpUnverifiedMessage);
+      return;
+    }
     switch (evt['name']) {
       case 'msgbox':
         final status = mcpConnectionDialog(evt);

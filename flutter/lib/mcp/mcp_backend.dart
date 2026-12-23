@@ -285,6 +285,9 @@ class RustDeskMcpBackend implements McpBackend {
     for (final job in _jobs.values) {
       job.stop();
     }
+    for (final job in _transfers.values) {
+      job.stop();
+    }
     final cancelled = _controlRequests.values.map((r) => r.id).toList();
     _controlRequests.clear();
     _openFailures.clear();

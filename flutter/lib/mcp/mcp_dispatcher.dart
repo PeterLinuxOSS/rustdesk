@@ -1206,7 +1206,7 @@ class McpDispatcher {
             'match. `region` limits the comparison to part of the display. '
             'Small changes such as a blinking caret are ignored. Returns at '
             '`timeout_ms` at the latest with the newest screenshot; `changed` '
-            'and `stable` tell what happened. Allowed in either mode.',
+            'and `stable` tell what happened. Needs agent control.',
         {
           'session_id': _sessionIdProp,
           'display': {

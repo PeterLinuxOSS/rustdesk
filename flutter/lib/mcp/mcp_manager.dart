@@ -141,19 +141,17 @@ class McpServerManager {
   }
 
   Future<bool?> _askCommand(String peerId, String command) => _askText(
-      peerId,
       command,
       'MCP command request',
-      'An MCP client wants to run this command on {} and read its output. Allow?');
+      'An MCP client wants to run this command on {$peerId} and read its output. Allow?');
 
   Future<bool?> _askTransfer(String peerId, String description) => _askText(
-      peerId,
       description,
       'MCP file transfer request',
-      'An MCP client wants to copy files between this computer and {}. Allow?');
+      'An MCP client wants to copy files between this computer and {$peerId}. Allow?');
 
-  Future<bool?> _askText(
-      String peerId, String detail, String title, String question) async {
+  // `translate` looks up a text with `{value}` as `{}` and puts the value back.
+  Future<bool?> _askText(String detail, String title, String question) async {
     final context = globalKey.currentContext;
     if (context == null) return false;
     if (await windowManager.isMinimized()) await windowManager.restore();
@@ -169,7 +167,7 @@ class McpServerManager {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(translate(question).replaceAll('{}', peerId)),
+            Text(translate(question)),
             const SizedBox(height: 12),
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 240, maxWidth: 560),
