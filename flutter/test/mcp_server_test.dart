@@ -926,11 +926,17 @@ void main() {
       expect(command, contains("FromBase64String('$encoded')"));
     });
 
+    String result(String json) {
+      final encoded = base64Encode(utf8.encode(json));
+      return 'x\nRDUIA:\n${encoded.substring(0, 20)}\n\n'
+          '${encoded.substring(20)}\n:RDUIA\n';
+    }
+
     test('the result survives line breaks and moves rects onto displays', () {
       final r = mcpWindowsUiResult(
-          done('x\r\nRDUIA:{"elements":[{"id":"1","re\r\nct":0},'
+          done(result('{"elements":[{"id":"1","rect":0},'
               '{"rect":[2000,10,100,50]},{"rect":[5,6,7,8]},'
-              '{"rect":[-900,0,10,10]}]}:RDUIA\r\n'),
+              '{"rect":[-900,0,10,10]}]}')),
           displays);
       expect(r['elements'], [
         {'id': '1', 'rect': 0},
@@ -949,7 +955,7 @@ void main() {
 
     test('errors and unfinished commands become tool errors', () {
       for (final snapshot in [
-        done('RDUIA:{"error":"No window"}:RDUIA'),
+        done(result('{"error":"No window ž"}')),
         done('PowerShell failed'),
         done('RDUIA:{not json:RDUIA'),
         {'state': 'waiting_for_approval', 'output': ''},

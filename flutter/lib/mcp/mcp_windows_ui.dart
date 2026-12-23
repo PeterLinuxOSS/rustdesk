@@ -12,16 +12,22 @@ const String _kResultSuffix = ':RDUIA';
 
 // `{ARGS}` is the arguments as base64 UTF-8 JSON. The script prints a JSON
 // object, with `error` when it failed, between _kResultPrefix and
-// _kResultSuffix. The JSON is ASCII without line breaks, so the line breaks a
-// narrow terminal adds can be taken out again. Rectangles
+// _kResultSuffix. It is base64 in lines shorter than the terminal: a longer
+// line can come back with a character repeated where it wraps. Rectangles
 // are [x, y, width, height] in physical pixels of the virtual screen.
 const String _kScript = r'''
 $ErrorActionPreference='Stop'
 $a=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{ARGS}'))|ConvertFrom-Json
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
 $AE=[Windows.Automation.AutomationElement]
-# ASCII only, so the console code page cannot change the result.
-function Done($o){'RDUIA:'+[regex]::Replace(($o|ConvertTo-Json -Depth 5 -Compress),'[^\x20-\x7e]',{param($m)'\u{0:x4}' -f [int][char]$m.Value})+':RDUIA'}
+# PowerShell does not load the providers for classic (Win32) controls on its own,
+# and registering them fails until RootElement has been used once.
+try{[void]$AE::RootElement;Add-Type -AssemblyName UIAutomationClientsideProviders
+  [Windows.Automation.ClientSettings]::RegisterClientSideProviderAssembly([UIAutomationClientsideProviders.UIAutomationClientSideProviders].Assembly.GetName())}catch{}
+function Done($o){
+  $j=[Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($o|ConvertTo-Json -Depth 5 -Compress)))
+  'RDUIA:';for($i=0;$i -lt $j.Length;$i+=200){$j.Substring($i,[Math]::Min(200,$j.Length-$i))};':RDUIA'
+}
 function Rect($r){if($r.IsEmpty -or $r.Width -le 0 -or $r.Height -le 0){$null}else{@([int]$r.X,[int]$r.Y,[int]$r.Width,[int]$r.Height)}}
 function Cut($s,$n){if($null -eq $s){$null}elseif($s.Length -gt $n){$s.Substring(0,$n)+'...'}else{$s}}
 function Win($h){
@@ -163,12 +169,13 @@ Map<String, dynamic> mcpWindowsUiResult(
     throw McpToolException('The window script did not return a result. '
         'Output: ${tail.trim()}');
   }
-  final json = output
+  final encoded = output
       .substring(start + _kResultPrefix.length, end)
-      .replaceAll(RegExp(r'[\r\n]'), '');
+      .replaceAll(RegExp(r'\s'), '');
   final Map<String, dynamic> result;
   try {
-    result = jsonDecode(json) as Map<String, dynamic>;
+    result = jsonDecode(utf8.decode(base64Decode(encoded)))
+        as Map<String, dynamic>;
   } on FormatException {
     throw McpToolException('The window script returned an invalid result.');
   }
