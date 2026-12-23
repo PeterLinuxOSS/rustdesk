@@ -184,6 +184,13 @@ Map<String, dynamic> _call(String tool, Map<String, dynamic> args) => {
       'params': {'name': tool, 'arguments': args},
     };
 
+/// What the window script prints for [json], with extra line breaks.
+String _uiOutput(String json) {
+  final encoded = base64Encode(utf8.encode(json));
+  return 'x\nRDUIA:\n${encoded.substring(0, 20)}\n\n'
+      '${encoded.substring(20)}\n:RDUIA\n';
+}
+
 void main() {
   test('side connections must be verified', () {
     bool unverified(String name, String? secure) => mcpIsUnverifiedConnection(
@@ -756,8 +763,8 @@ void main() {
     });
 
     test('window tools run the script and return its result', () async {
-      backend.uiOutput = 'noise\r\nRDUIA:{"windows":[{"window":5,'
-          '"title":"A\\u010d","rect":[10,20,30,40]}]}:RDUIA\r\n';
+      backend.uiOutput = _uiOutput('{"windows":[{"window":5,'
+          '"title":"A\u010d","rect":[10,20,30,40]}]}');
       final r = await _rpc(dispatcher, _call('list_windows', {'session_id': 's'}));
       expect(r['result']['structuredContent'], {
         'windows': [
@@ -787,7 +794,7 @@ void main() {
         expect(r['result']['isError'], true, reason: '$args');
       }
       expect(backend.calls, isEmpty);
-      backend.uiOutput = 'RDUIA:{"ok":true,"finished":true}:RDUIA';
+      backend.uiOutput = _uiOutput('{"ok":true,"finished":true}');
       final r = await _rpc(
           dispatcher,
           _call('act_element', {
@@ -926,15 +933,9 @@ void main() {
       expect(command, contains("FromBase64String('$encoded')"));
     });
 
-    String result(String json) {
-      final encoded = base64Encode(utf8.encode(json));
-      return 'x\nRDUIA:\n${encoded.substring(0, 20)}\n\n'
-          '${encoded.substring(20)}\n:RDUIA\n';
-    }
-
     test('the result survives line breaks and moves rects onto displays', () {
       final r = mcpWindowsUiResult(
-          done(result('{"elements":[{"id":"1","rect":0},'
+          done(_uiOutput('{"elements":[{"id":"1","rect":0},'
               '{"rect":[2000,10,100,50]},{"rect":[5,6,7,8]},'
               '{"rect":[-900,0,10,10]}]}')),
           displays);
@@ -955,7 +956,7 @@ void main() {
 
     test('errors and unfinished commands become tool errors', () {
       for (final snapshot in [
-        done(result('{"error":"No window ž"}')),
+        done(_uiOutput('{"error":"No window ž"}')),
         done('PowerShell failed'),
         done('RDUIA:{not json:RDUIA'),
         {'state': 'waiting_for_approval', 'output': ''},
