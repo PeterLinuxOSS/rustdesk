@@ -22,6 +22,8 @@ Use the command shown in Settings, not the downloadable Windows portable executa
 
 Every new connection and every takeover of a session already open under human control needs your approval in RustDesk; there is no automatic approval for these. Taking control back always cancels the agent grant.
 
+A connection prompt opens in the main window, a takeover prompt in the window of that session. On Windows the window comes up above the others but does not take the keyboard focus from the program you work in.
+
 An unanswered connection or takeover prompt expires after 60 seconds and reports an approval timeout, distinct from an explicit denial. Tool calls wait for at most about 25 seconds at a time; if approval is still pending, call the same tool again to keep waiting on that request.
 
 ## Credentials

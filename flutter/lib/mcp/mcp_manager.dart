@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
+import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:window_manager/window_manager.dart';
 
 import 'mcp_backend.dart';
@@ -104,13 +105,18 @@ class McpServerManager {
     }
   }
 
-  Future<bool?> _askUser(String peerId) async {
-    final context = globalKey.currentContext;
-    if (context == null) return false;
-    // A dialog in a hidden or minimized window would never be seen.
+  /// A dialog in a hidden, minimized or covered window would never be seen.
+  Future<void> _showMainWindow() async {
     if (await windowManager.isMinimized()) await windowManager.restore();
     await windowManager.show();
     await windowManager.focus();
+    await RdPlatformChannel.instance.raiseWindow();
+  }
+
+  Future<bool?> _askUser(String peerId) async {
+    final context = globalKey.currentContext;
+    if (context == null) return false;
+    await _showMainWindow();
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = DialogRoute<bool>(
       context: context,
@@ -154,9 +160,7 @@ class McpServerManager {
   Future<bool?> _askText(String detail, String title, String question) async {
     final context = globalKey.currentContext;
     if (context == null) return false;
-    if (await windowManager.isMinimized()) await windowManager.restore();
-    await windowManager.show();
-    await windowManager.focus();
+    await _showMainWindow();
     final navigator = Navigator.of(context, rootNavigator: true);
     final route = DialogRoute<bool>(
       context: context,
