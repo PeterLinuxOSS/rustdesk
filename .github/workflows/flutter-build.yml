@@ -571,7 +571,6 @@ jobs:
           # Keep the action's default x86 MSBuild for the existing x64 MSI job.
           msbuild-architecture: ${{ matrix.job.arch == 'aarch64' && 'arm64' || 'x86' }}
 
-<<<<<<< HEAD
       - name: Build MSI custom actions
         if: env.UPLOAD_ARTIFACT == 'true'
         working-directory: res/msi
@@ -586,7 +585,7 @@ jobs:
           BASE_URL: ${{ env.SIGN_BASE_URL }}
           SECRET_KEY: ${{ secrets.SIGN_SECRET_KEY }}
         run: python res/job.py sign_files "./res/msi/CustomActions/$env:MSI_PLATFORM/Release" .dll
-=======
+
       - name: Build a test msi
         if: env.UPLOAD_ARTIFACT != 'true'
         continue-on-error: true
@@ -607,7 +606,6 @@ jobs:
         with:
           name: rustdesk-mcp-tools-test-msi-${{ matrix.job.arch }}
           path: ./TestOutput/*.msi
->>>>>>> 925c2ee46 (ci: also keep a test msi as a run artifact (not for merge))
 
       - name: Build msi
         # Both packages must embed the same signed DLL. Rebuilding the project reference would replace it.
