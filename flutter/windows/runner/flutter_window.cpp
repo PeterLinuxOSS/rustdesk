@@ -80,6 +80,38 @@ void ForceChildRefresh(HWND child) {
                SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_NOMOVE | SWP_FRAMECHANGED);
 }
 
+// Puts the window above the other ones without activating it. Windows denies
+// SetForegroundWindow() while the user works in another application, and
+// HWND_TOP then leaves the window behind that application.
+void RaiseWithoutActivating(HWND window) {
+  constexpr UINT kFlags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+  if (!window || window == GetForegroundWindow() ||
+      (GetWindowLongPtr(window, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0) {
+    return;
+  }
+  SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, kFlags);
+  SetWindowPos(window, HWND_NOTOPMOST, 0, 0, 0, 0, kFlags);
+}
+
+// Lets the Dart code of a main or sub window raise the window it runs in.
+void RegisterWindowChannel(flutter::FlutterViewController* controller) {
+  flutter::MethodChannel<> channel(
+      controller->engine()->messenger(), "org.rustdesk.rustdesk/window",
+      &flutter::StandardMethodCodec::GetInstance());
+  // The view gets its top-level window later, so look that up on each call.
+  HWND view = controller->view()->GetNativeWindow();
+  channel.SetMethodCallHandler(
+      [view](const flutter::MethodCall<>& call,
+             std::unique_ptr<flutter::MethodResult<>> result) {
+        if (call.method_name() == "raise") {
+          RaiseWithoutActivating(GetAncestor(view, GA_ROOT));
+          result->Success();
+        } else {
+          result->NotImplemented();
+        }
+      });
+}
+
 }  // namespace
 
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
@@ -145,6 +177,8 @@ bool FlutterWindow::OnCreate() {
       }
     });
 
+  RegisterWindowChannel(flutter_controller_.get());
+
   DesktopMultiWindowSetWindowCreatedCallback([](void *controller) {
     auto *flutter_view_controller =
         reinterpret_cast<flutter::FlutterViewController *>(controller);
@@ -153,6 +187,7 @@ bool FlutterWindow::OnCreate() {
         registry->GetRegistrarForPlugin("TextureRgbaRendererPlugin"));
     FlutterGpuTextureRendererPluginCApiRegisterWithRegistrar(
         registry->GetRegistrarForPlugin("FlutterGpuTextureRendererPluginCApi"));
+    RegisterWindowChannel(flutter_view_controller);
   });
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
 
