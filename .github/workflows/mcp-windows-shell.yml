@@ -1,0 +1,23 @@
+name: MCP shells (not for merge)
+on:
+  push:
+    branches: [ci/mcp-windows-shell]
+permissions:
+  contents: read
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q zsh
+      - if: runner.os != 'Windows'
+        run: python3 .github/mcp_shell.py
+      - if: runner.os == 'Windows'
+        run: python .github/mcp_shell_win.py
