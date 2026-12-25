@@ -113,7 +113,7 @@ dependencies:
   extended_text: 14.0.0
   xterm:
     git:
-      url: https://github.com/rustdesk-org/xterm.dart
+      url: https://github.com/PeterLinuxOSS/xterm.dart
       ref: 5adcb1220c875c46ace902ba6ca97dbe8460cd9f
   sqflite: 2.2.0
   google_fonts: ^6.2.1

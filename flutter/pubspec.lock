@@ -1662,7 +1662,7 @@ packages:
       path: "."
       ref: "5adcb1220c875c46ace902ba6ca97dbe8460cd9f"
       resolved-ref: "5adcb1220c875c46ace902ba6ca97dbe8460cd9f"
-      url: "https://github.com/rustdesk-org/xterm.dart"
+      url: "https://github.com/PeterLinuxOSS/xterm.dart"
     source: git
     version: "4.0.0"
   yaml:
