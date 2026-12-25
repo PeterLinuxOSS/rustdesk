@@ -1,0 +1,20 @@
+name: MCP shells (not for merge)
+on:
+  push:
+    branches: [ci/mcp-posix-shell]
+permissions:
+  contents: read
+jobs:
+  t:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y -q zsh
+      - run: python3 .github/mcp_shell.py
