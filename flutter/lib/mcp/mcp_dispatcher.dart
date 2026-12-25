@@ -796,8 +796,7 @@ class McpDispatcher {
             'hidden with `-ErrorAction SilentlyContinue` (use `Ignore` to '
             'leave it out). The command is stopped when agent control ends; '
             'a program it detached from the terminal can go on. One command '
-            'per peer and one approval at a time, and not while a RustDesk '
-            'terminal window to that peer is open. Waits up to `timeout_ms`; '
+            'per peer and one approval at a time. Waits up to `timeout_ms`; '
             'if the command is still running then, or still waiting for '
             'approval, call get_command_output with the returned `job_id`.',
         {
